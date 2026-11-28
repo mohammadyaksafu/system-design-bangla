@@ -1,0 +1,98 @@
+<section class="chapter" id="loadbalancer">
+      <div class="ch-num">অধ্যায় ১৩</div>
+      <h2>Load Balancer: ব্যাংকের টোকেন মেশিন</h2>
+
+      <div class="story">
+        <p>পহেলা বৈশাখের সেল। সকাল ৯টায় ট্রাফিক স্বাভাবিকের ২০ গুণ। Order সার্ভিস চলছে একটা সার্ভারে, CPU ১০০%, পেজ লোড হতে ১৫ সেকেন্ড।</p>
+        <p>করিমের প্রথম বুদ্ধি: <em>"বড় সার্ভার কিনি!"</em> ৮ কোর থেকে ৬৪ কোর। কাজ হলো, কিন্তু মাসিক বিল ৮ গুণ। তারপর এক রাতে সেই "দানব" সার্ভারের হার্ডডিস্ক নষ্ট হলো। পুরো অর্ডার সিস্টেম ৩ ঘণ্টা বন্ধ, কারণ সার্ভার ছিলো <strong>একটাই</strong>।</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">🏦 উপমা: ব্যাংকের কাউন্টার আর টোকেন মেশিন</span>
+        <p>পুরনো দিনে ব্যাংকে একজন ক্যাশিয়ার থাকতেন, সামনে লম্বা লাইন। তিনি অসুস্থ হলে ব্যাংকের লেনদেন বন্ধ। এখন ব্যাংকে ৬টা কাউন্টার, আর ঢুকলেই একটা <strong>টোকেন মেশিন</strong> বলে দেয় "৩ নম্বর কাউন্টারে যান"। কোনো কাউন্টার বন্ধ থাকলে মেশিন সেখানে কাউকে পাঠায় না।</p>
+        <p>টোকেন মেশিন = <strong>Load Balancer</strong>। কাউন্টার = একই অ্যাপের অনেকগুলো কপি (instance)।</p>
+      </div>
+
+      <h3>দুই ধরনের স্কেলিং</h3>
+      <div class="table-wrap"><table>
+        <tr><th></th><th>Vertical Scaling (Scale Up)</th><th>Horizontal Scaling (Scale Out)</th></tr>
+        <tr><td>কী করে</td><td>একটা সার্ভারকে বড় করা (বেশি CPU/RAM)</td><td>অনেকগুলো ছোট সার্ভার যোগ করা</td></tr>
+        <tr><td>সুবিধা</td><td>কোড বদলাতে হয় না, সহজ</td><td>প্রায় সীমাহীন; একটা মরলেও বাকিরা চলে</td></tr>
+        <tr><td>অসুবিধা</td><td>একটা সীমা আছে; দাম লাফিয়ে বাড়ে; Single Point of Failure</td><td>অ্যাপকে <strong>stateless</strong> হতে হবে; Load Balancer লাগে</td></tr>
+        <tr><td>কখন</td><td>ডাটাবেস, শুরুর দিকে, দ্রুত সমাধান</td><td>ওয়েব/API সার্ভার, worker</td></tr>
+      </table></div>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 760 240" role="img" aria-label="Load balancer distributing to servers">
+          <rect class="box-blue" x="14" y="92" width="120" height="56" rx="10"/>
+          <text x="74" y="125" text-anchor="middle" class="label">👥 ইউজার</text>
+          <line class="arrow" x1="134" y1="120" x2="216" y2="120" marker-end="url(#arr)"/>
+          <rect class="box-accent" x="220" y="86" width="160" height="68" rx="10"/>
+          <text x="300" y="114" text-anchor="middle" class="label">⚖️ Load Balancer</text>
+          <text x="300" y="135" text-anchor="middle" class="small">Nginx / AWS ALB</text>
+          <line class="arrow" x1="380" y1="120" x2="476" y2="40" marker-end="url(#arr)"/>
+          <line class="arrow" x1="380" y1="120" x2="476" y2="120" marker-end="url(#arr)"/>
+          <line class="arrow dash" x1="380" y1="120" x2="476" y2="200" marker-end="url(#arr)"/>
+          <rect class="box-purple" x="480" y="16" width="150" height="48" rx="9"/><text x="555" y="45" text-anchor="middle" class="label">Server ১ ✅</text>
+          <rect class="box-purple" x="480" y="96" width="150" height="48" rx="9"/><text x="555" y="125" text-anchor="middle" class="label">Server ২ ✅</text>
+          <rect class="box-red" x="480" y="176" width="150" height="48" rx="9"/><text x="555" y="205" text-anchor="middle" class="label">Server ৩ ❌</text>
+          <text x="640" y="196" class="tiny">health check fail</text>
+          <text x="640" y="212" class="tiny">→ ট্রাফিক বন্ধ</text>
+          <line class="arrow" x1="630" y1="40" x2="700" y2="100" marker-end="url(#arr)"/>
+          <line class="arrow" x1="630" y1="120" x2="700" y2="120" marker-end="url(#arr)"/>
+          <rect class="box-amber" x="680" y="104" width="70" height="40" rx="8"/><text x="715" y="129" text-anchor="middle" class="tiny" style="fill:var(--text)">Redis</text>
+        </svg>
+        <figcaption>চিত্র ৭: Load Balancer সুস্থ সার্ভারে ট্রাফিক পাঠায়। Session থাকে Redis-এ, তাই যেকোনো সার্ভার যেকোনো ইউজারকে সামলাতে পারে।</figcaption>
+      </figure>
+
+      <div class="callout problem">
+        <span class="ttl">⚠️ সবচেয়ে বড় ফাঁদ: State সার্ভারের ভেতরে রাখা</span>
+        <p>রহিম ৩টা সার্ভার চালু করার পর কাস্টমাররা অভিযোগ করলো, "বারবার লগআউট হয়ে যাচ্ছি, কার্ট খালি হয়ে যাচ্ছে!" কারণ লগইন session আর কার্ট ছিলো সার্ভারের <strong>মেমোরিতে</strong>। প্রথম রিকোয়েস্ট গেলো Server ১-এ, পরেরটা Server ২-এ, আর Server ২ তাকে চেনে না।</p>
+        <p><strong>সমাধান:</strong> সার্ভারকে <strong>stateless</strong> রাখুন। Session রাখুন Redis-এ বা JWT token-এ, ফাইল রাখুন S3-এ। তাহলে সার্ভার যেকোনো সময় যোগ বা বাদ দেওয়া যায়। (Sticky session দিয়ে আপাতত চালানো যায়, কিন্তু সার্ভার মরলে সেই ইউজারদের session চলে যায়, আর লোড সমানভাবে ভাগ হয় না।)</p>
+      </div>
+
+      <h3>ট্রাফিক ভাগ করার নিয়ম (Algorithm)</h3>
+      <ul>
+        <li><strong>Round Robin</strong>: পালাক্রমে ১, ২, ৩, ১, ২, ৩... সবচেয়ে সহজ।</li>
+        <li><strong>Least Connections</strong>: যার হাতে এখন সবচেয়ে কম কাজ, তাকে দাও। রিকোয়েস্টে সময় কম-বেশি লাগলে ভালো।</li>
+        <li><strong>Weighted</strong>: বড় সার্ভার বেশি ভাগ পায়।</li>
+        <li><strong>IP Hash / Consistent Hash</strong>: একই ইউজার সবসময় একই সার্ভারে যায়। Cache-এর জন্য কাজে লাগে।</li>
+      </ul>
+      <p><strong>L4 বনাম L7:</strong> L4 Load Balancer শুধু IP/port দেখে, খুব দ্রুত। L7 HTTP দেখে, তাই URL দেখে পাঠাতে পারে (যেমন <code class="inline">/api/search</code> → Search সার্ভিস, <code class="inline">/api/orders</code> → Order সার্ভিস)। API Gateway মূলত একটা স্মার্ট L7 Load Balancer।</p>
+
+      <div class="code"><div class="code-head"><span>nginx.conf</span><button class="copy">কপি</button></div><pre>upstream order_service {
+    least_conn;                          <span class="c-c"># যার কাজ কম তাকে দাও</span>
+    server order1:3000 max_fails=3 fail_timeout=30s;
+    server order2:3000 max_fails=3 fail_timeout=30s;
+    server order3:3000 max_fails=3 fail_timeout=30s;
+}
+
+server {
+    listen 80;
+    location /api/orders/ {
+        proxy_pass http://order_service;
+        proxy_connect_timeout 2s;        <span class="c-c"># অপেক্ষার সীমা রাখুন</span>
+        proxy_read_timeout 10s;
+    }
+}</pre></div>
+
+      <div class="split">
+        <div class="yes">
+          <h4>✅ কখন Load Balancer</h4>
+          <ul>
+            <li>একটা সার্ভার আর ট্রাফিক সামলাতে পারছে না</li>
+            <li>High Availability দরকার, একটা সার্ভার মরলেও সাইট চলবে</li>
+            <li>ডাউনটাইম ছাড়া ডিপ্লয় (rolling deploy) করতে চান</li>
+            <li>HTTPS (SSL) এক জায়গায় সামলাতে চান</li>
+          </ul>
+        </div>
+        <div class="no">
+          <h4>❌ কখন হয়তো লাগবে না</h4>
+          <ul>
+            <li>ট্রাফিক কম, কিছুক্ষণ ডাউন থাকলে ক্ষতি নেই (ইন্টারনাল টুল)</li>
+            <li>Serverless / PaaS (Vercel, Cloud Run, Heroku) নিজেই সামলায়</li>
+            <li>অ্যাপ এখনো stateful, আগে সেটা ঠিক করুন</li>
+          </ul>
+        </div>
+      </div>
+    </section>

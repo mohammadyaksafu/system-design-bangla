@@ -1,0 +1,129 @@
+<section class="chapter" id="rabbitmq">
+      <div class="ch-num">অধ্যায় ৮</div>
+      <h2>RabbitMQ: জিপিও-র চিঠি বাছাই ঘর</h2>
+
+      <div class="story">
+        <p>হাটবাজারের Notification টিম এখন প্রতিদিন ২০ লাখ মেসেজ পাঠায়: OTP, অর্ডার আপডেট, অফার, ডেলিভারি রিমাইন্ডার। নতুন নিয়মগুলো জটিল:</p>
+        <ul>
+          <li>OTP সবার আগে যাবে, অফারের SMS-এর ভিড়ে আটকানো যাবে না</li>
+          <li>ঢাকার অর্ডার আপডেট ঢাকার ডেলিভারি হাবে, চট্টগ্রামেরটা চট্টগ্রামে</li>
+          <li>"অর্ডার বাতিল" মেসেজ যাবে SMS, ইমেইল আর অ্যাপ নোটিফিকেশন, তিন জায়গাতেই</li>
+          <li>কোনো worker মাঝপথে ক্র্যাশ করলে মেসেজ হারানো যাবে না</li>
+        </ul>
+        <p>Redis-এর সাধারণ list queue দিয়ে এই routing হাতে হাতে লিখতে হচ্ছিলো। করিম বললো, "এটা তো ঠিক পোস্ট অফিসের কাজ!"</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">✉️ উপমা: জিপিও-র চিঠি বাছাই ঘর</span>
+        <p>আপনি চিঠি পোস্ট বাক্সে ফেলেন, কোন পিয়ন নেবে আপনি জানেন না। জিপিও-র <strong>বাছাই ঘর (Exchange)</strong> ঠিকানা দেখে (Routing key) চিঠি সঠিক <strong>থলেতে (Queue)</strong> রাখে। কোন থলে কোন ঠিকানার চিঠি নেবে সেই নিয়ম হলো <strong>Binding</strong>। আর প্রতিটা থলে থেকে পিয়ন (Consumer) চিঠি নিয়ে বিলি করে, বিলি শেষে সই দেয় (<strong>Ack</strong>)। সই না দিলে চিঠি আবার থলেতে ফেরে।</p>
+      </div>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 760 250" role="img" aria-label="RabbitMQ exchange routing">
+          <rect class="box-accent" x="10" y="98" width="130" height="56" rx="10"/>
+          <text x="75" y="122" text-anchor="middle" class="label">Producer</text>
+          <text x="75" y="141" text-anchor="middle" class="tiny">key: order.dhaka</text>
+          <line class="arrow" x1="140" y1="126" x2="216" y2="126" marker-end="url(#arr)"/>
+          <rect class="box-amber" x="220" y="88" width="150" height="76" rx="10"/>
+          <text x="295" y="118" text-anchor="middle" class="label">Exchange</text>
+          <text x="295" y="138" text-anchor="middle" class="tiny">type: topic</text>
+          <text x="295" y="153" text-anchor="middle" class="tiny">(বাছাই ঘর)</text>
+          <line class="arrow" x1="370" y1="110" x2="470" y2="40" marker-end="url(#arr)"/>
+          <line class="arrow" x1="370" y1="126" x2="470" y2="126" marker-end="url(#arr)"/>
+          <line class="arrow dash" x1="370" y1="142" x2="470" y2="212" marker-end="url(#arr)"/>
+          <text x="410" y="62" class="tiny">order.dhaka</text>
+          <text x="398" y="120" class="tiny">order.*</text>
+          <text x="396" y="196" class="tiny">order.ctg</text>
+          <rect class="box-blue" x="474" y="16" width="140" height="46" rx="9"/><text x="544" y="44" text-anchor="middle">Q: dhaka-hub</text>
+          <rect class="box-blue" x="474" y="103" width="140" height="46" rx="9"/><text x="544" y="131" text-anchor="middle">Q: analytics</text>
+          <rect class="box" x="474" y="190" width="140" height="46" rx="9"/><text x="544" y="218" text-anchor="middle">Q: ctg-hub</text>
+          <line class="arrow" x1="614" y1="39" x2="660" y2="39" marker-end="url(#arr)"/>
+          <line class="arrow" x1="614" y1="126" x2="660" y2="126" marker-end="url(#arr)"/>
+          <rect class="box-purple" x="664" y="18" width="88" height="42" rx="8"/><text x="708" y="44" text-anchor="middle" class="small" style="fill:var(--text)">Consumer</text>
+          <rect class="box-purple" x="664" y="105" width="88" height="42" rx="8"/><text x="708" y="131" text-anchor="middle" class="small" style="fill:var(--text)">Consumer</text>
+          <text x="544" y="176" text-anchor="middle" class="tiny">এই মেসেজ এখানে যায় না</text>
+        </svg>
+        <figcaption>Routing key <code class="inline">order.dhaka</code> মিলেছে দুটো binding-এর সাথে, তাই মেসেজ গেলো ঢাকা হাব আর অ্যানালিটিক্সে, চট্টগ্রামে না।</figcaption>
+      </figure>
+
+      <h3>চার ধরনের Exchange</h3>
+      <div class="table-wrap"><table>
+        <tr><th>Exchange</th><th>কীভাবে বাছাই করে</th><th>হাটবাজারে উদাহরণ</th></tr>
+        <tr><td><strong>Direct</strong></td><td>Routing key হুবহু মিললে</td><td><code class="inline">sms</code> → SMS queue, <code class="inline">email</code> → Email queue</td></tr>
+        <tr><td><strong>Fanout</strong></td><td>সব bound queue-তে কপি, key দেখে না</td><td>"অর্ডার বাতিল" → SMS + Email + Push তিন জায়গায়</td></tr>
+        <tr><td><strong>Topic</strong></td><td>প্যাটার্ন মিলিয়ে: <code class="inline">*</code> = একটা শব্দ, <code class="inline">#</code> = যেকোনো সংখ্যক শব্দ</td><td><code class="inline">order.dhaka.*</code> → ঢাকা হাব, <code class="inline">order.#</code> → অ্যানালিটিক্স</td></tr>
+        <tr><td><strong>Headers</strong></td><td>মেসেজের header-এর মান দেখে</td><td><code class="inline">priority=high</code> হলে আলাদা queue</td></tr>
+      </table></div>
+
+      <h3>কোডে দেখি (amqplib)</h3>
+      <div class="code"><div class="code-head"><span>publisher.js</span><button class="copy">কপি</button></div><pre><span class="c-k">const</span> ch = <span class="c-k">await</span> conn.createConfirmChannel();
+<span class="c-k">await</span> ch.assertExchange(<span class="c-s">"orders"</span>, <span class="c-s">"topic"</span>, { durable: <span class="c-k">true</span> });
+
+ch.publish(<span class="c-s">"orders"</span>, <span class="c-s">"order.dhaka.created"</span>,
+  Buffer.from(JSON.stringify(order)),
+  { persistent: <span class="c-k">true</span>, messageId: order.id });   <span class="c-c">// ডিস্কে লেখা হবে, রিস্টার্টেও হারাবে না</span>
+<span class="c-k">await</span> ch.waitForConfirms();                         <span class="c-c">// broker নিশ্চিত করলো "পেয়েছি"</span></pre></div>
+
+      <div class="code"><div class="code-head"><span>dhaka-hub-consumer.js</span><button class="copy">কপি</button></div><pre><span class="c-k">await</span> ch.assertQueue(<span class="c-s">"dhaka-hub"</span>, {
+  durable: <span class="c-k">true</span>,
+  arguments: { <span class="c-s">"x-dead-letter-exchange"</span>: <span class="c-s">"dlx"</span> }   <span class="c-c">// বাতিল মেসেজ যাবে DLQ-তে</span>
+});
+<span class="c-k">await</span> ch.bindQueue(<span class="c-s">"dhaka-hub"</span>, <span class="c-s">"orders"</span>, <span class="c-s">"order.dhaka.*"</span>);
+ch.prefetch(10);   <span class="c-c">// একসাথে সর্বোচ্চ ১০টা মেসেজ হাতে নেবো, বেশি না</span>
+
+ch.consume(<span class="c-s">"dhaka-hub"</span>, <span class="c-k">async</span> (msg) =&gt; {
+  <span class="c-k">try</span> {
+    <span class="c-k">await</span> assignRider(JSON.parse(msg.content));
+    ch.ack(msg);                    <span class="c-c">// সই দিলাম — এখন queue থেকে মুছবে</span>
+  } <span class="c-k">catch</span> (err) {
+    ch.nack(msg, <span class="c-k">false</span>, <span class="c-k">false</span>);    <span class="c-c">// requeue না, সরাসরি DLQ-তে</span>
+  }
+});</pre></div>
+
+      <div class="callout tip">
+        <span class="ttl">🔑 মেসেজ যেন না হারায়: তিনটা জিনিস একসাথে লাগে</span>
+        <ol>
+          <li><strong>Durable queue</strong>: broker রিস্টার্টেও queue থাকবে।</li>
+          <li><strong>Persistent message + publisher confirm</strong>: মেসেজ ডিস্কে লেখা হয়েছে, broker নিশ্চিত করেছে।</li>
+          <li><strong>Manual ack</strong>: কাজ শেষ হলে তবেই ack। Worker মাঝপথে মরলে মেসেজ অন্য worker পাবে। (তাই আবারো: consumer-কে <strong>idempotent</strong> হতে হবে।)</li>
+        </ol>
+        <p>আর <strong>prefetch</strong> না দিলে RabbitMQ একজন consumer-কে হাজার মেসেজ ধরিয়ে দিতে পারে, বাকিরা বসে থাকবে।</p>
+      </div>
+
+      <h3>Redis Queue বনাম RabbitMQ বনাম Kafka: কোনটা কখন?</h3>
+      <div class="table-wrap"><table>
+        <tr><th>বিষয়</th><th>Redis (BullMQ)</th><th>RabbitMQ</th><th>Kafka</th></tr>
+        <tr><td>মূল ধারণা</td><td>সহজ job queue</td><td>স্মার্ট message broker, routing</td><td>বিতরণকৃত event log</td></tr>
+        <tr><td>পড়ার পর মেসেজ</td><td>মুছে যায়</td><td>ack-এর পর মুছে যায়</td><td>থেকে যায়, replay করা যায়</td></tr>
+        <tr><td>Routing</td><td>নিজে লিখতে হয়</td><td>অসাধারণ (exchange, binding)</td><td>শুধু topic/partition</td></tr>
+        <tr><td>Priority, delay, TTL</td><td>আছে</td><td>আছে (priority queue, TTL, DLX)</td><td>নেই বললেই চলে</td></tr>
+        <tr><td>Throughput</td><td>ভালো</td><td>ভালো (হাজার-দশ হাজার/সেকেন্ড)</td><td>বিশাল (লাখ-মিলিয়ন/সেকেন্ড)</td></tr>
+        <tr><td>চালানো কতটা কঠিন</td><td>সবচেয়ে সহজ (Redis তো আছেই)</td><td>মাঝারি</td><td>সবচেয়ে কঠিন</td></tr>
+        <tr><td>সেরা কাজ</td><td>Background job, ছোট টিম</td><td>জটিল routing, task distribution, RPC, বিভিন্ন ভাষার সার্ভিস</td><td>Event streaming, fan-out অনেক consumer, analytics, CDC</td></tr>
+      </table></div>
+
+      <div class="split">
+        <div class="yes">
+          <h4>✅ কখন RabbitMQ</h4>
+          <ul>
+            <li>মেসেজের ধরন অনুযায়ী জটিল routing দরকার</li>
+            <li>প্রতিটা মেসেজ নির্ভরযোগ্যভাবে <em>একজন</em> worker-এর কাছে পৌঁছাতে হবে, ack সহ</li>
+            <li>Priority queue, delay, per-message TTL দরকার</li>
+            <li>Python, Java, Go, Node — নানা ভাষার সার্ভিস একসাথে কথা বলবে (AMQP স্ট্যান্ডার্ড)</li>
+          </ul>
+        </div>
+        <div class="no">
+          <h4>❌ কখন RabbitMQ না</h4>
+          <ul>
+            <li>পুরনো মেসেজ আবার পড়তে (replay) হবে, বা audit log লাগবে → Kafka</li>
+            <li>সেকেন্ডে লাখো event স্ট্রিম → Kafka</li>
+            <li>শুধু কয়েকটা background job, Redis আগে থেকেই আছে → BullMQ/Sidekiq</li>
+            <li>AWS-এ আছেন আর ঝামেলা চান না → SQS/SNS</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="story">
+        <p>হাটবাজারের চূড়ান্ত সিদ্ধান্ত: <strong>Kafka</strong> থাকলো "কী ঘটেছে" জানানোর জন্য (OrderPlaced, PaymentCompleted)। Notification সার্ভিস Kafka থেকে event পড়ে <strong>RabbitMQ</strong>-তে কাজ ভাগ করে দেয়: OTP যায় high-priority queue-তে, অফার যায় low-priority queue-তে, বিভাগভিত্তিক হাবে topic exchange দিয়ে। আর ছোটখাটো background job (thumbnail, PDF) চলে <strong>Redis + BullMQ</strong>-তে। তিনটা টুল, তিনটা আলাদা কাজ।</p>
+      </div>
+    </section>

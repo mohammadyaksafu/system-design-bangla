@@ -1,0 +1,72 @@
+<section class="chapter" id="observability">
+      <div class="ch-num">অধ্যায় ১৮</div>
+      <h2>Observability: সিস্টেমের ডাক্তারি পরীক্ষা</h2>
+
+      <div class="story">
+        <p>এক কাস্টমার রাগ করে কল দিলেন: <em>"টাকা কেটে নিয়েছে, কিন্তু অর্ডার কনফার্ম হয়নি!"</em></p>
+        <p>রিকোয়েস্টটা গিয়েছিলো Gateway → Order → Kafka → Payment → পেমেন্ট গেটওয়ে → Kafka → Order → Notification। ৬টা সার্ভিস, ৬টা টিম, ৬ জায়গায় লগ। প্রতিটা টিম বলছে, "আমার দিকে তো সব ঠিক।" দুই দিন লাগলো খুঁজে পেতে যে Payment সার্ভিসের <code class="inline">PaymentCompleted</code> event একটা schema ভুলের জন্য Order সার্ভিস পড়তে পারছিলো না, আর নীরবে বাদ দিচ্ছিলো।</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">🩺 উপমা: ডাক্তারের তিনটা পরীক্ষা</span>
+        <ul>
+          <li><strong>Metrics</strong> = থার্মোমিটার আর প্রেশার মাপা। সংখ্যা, সময়ের সাথে গ্রাফ: "জ্বর ১০২°", "error rate ৫%"। <em>কিছু একটা গোলমাল</em> বোঝা যায়।</li>
+          <li><strong>Logs</strong> = রোগীর ডায়েরি। প্রতিটা ঘটনার বিস্তারিত বিবরণ: "রাত ২টায় বুকে ব্যথা"। <em>কী ঘটেছিলো</em> জানা যায়।</li>
+          <li><strong>Traces</strong> = এনজিওগ্রাম, রঙ দিয়ে দেখা রক্ত কোন পথে কোথায় আটকাচ্ছে। একটা রিকোয়েস্ট কোন কোন সার্ভিস ঘুরলো, কোথায় কত সময় নিলো। <em>কোথায় সমস্যা</em> জানা যায়।</li>
+        </ul>
+      </div>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 760 190" role="img" aria-label="Distributed trace waterfall">
+          <text x="20" y="22" class="label">Trace: abc-123  ·  POST /orders  ·  মোট ৩,২৪০ ms</text>
+          <text x="20" y="54" class="small">Gateway</text>
+          <rect class="box-blue" x="140" y="40" width="590" height="20" rx="4"/>
+          <text x="20" y="84" class="small">Order</text>
+          <rect class="box-purple" x="150" y="70" width="560" height="20" rx="4"/>
+          <text x="20" y="114" class="small">Inventory</text>
+          <rect class="box-accent" x="160" y="100" width="40" height="20" rx="4"/>
+          <text x="208" y="115" class="tiny">৪০ms</text>
+          <text x="20" y="144" class="small">Payment</text>
+          <rect class="box-red" x="210" y="130" width="480" height="20" rx="4"/>
+          <text x="450" y="145" text-anchor="middle" class="tiny" style="fill:var(--text)">২,৯০০ ms ← এখানেই সমস্যা!</text>
+          <text x="20" y="174" class="small">PostgreSQL</text>
+          <rect class="box-amber" x="695" y="160" width="12" height="20" rx="3"/>
+          <text x="660" y="175" text-anchor="end" class="tiny">১২ms</text>
+        </svg>
+        <figcaption>চিত্র ১১: Distributed Trace। এক নজরে দেখা যায় কোন সার্ভিস সময় খাচ্ছে।</figcaption>
+      </figure>
+
+      <h3>মূল কৌশল: Correlation / Trace ID</h3>
+      <p>প্রতিটা রিকোয়েস্ট Gateway-তে ঢোকার সময় একটা unique ID পায়। সেই ID প্রতিটা HTTP header আর Kafka মেসেজের সাথে পরের সার্ভিসে যায়, আর প্রতিটা লগে লেখা থাকে। তখন এক ID দিয়ে সার্চ করলেই ৬ সার্ভিসের পুরো গল্প পাওয়া যায়। <strong>OpenTelemetry</strong> এই কাজটা প্রায় স্বয়ংক্রিয়ভাবে করে দেয়।</p>
+      <div class="code"><div class="code-head"><span>structured log (JSON): grep নয়, query করা যায়</span><button class="copy">কপি</button></div><pre>logger.error({
+  traceId: req.traceId,               <span class="c-c">// সব সার্ভিসে একই</span>
+  service: <span class="c-s">"order"</span>,
+  event: <span class="c-s">"payment_event_parse_failed"</span>,
+  orderId: <span class="c-s">"ORD-98231"</span>,
+  error: err.message
+});
+<span class="c-c">// ❌ এভাবে না: console.log("error happened " + err)</span></pre></div>
+
+      <h3>কী মাপবেন? চারটা Golden Signal</h3>
+      <div class="table-wrap"><table>
+        <tr><th>Signal</th><th>প্রশ্ন</th><th>উদাহরণ</th></tr>
+        <tr><td><strong>Latency</strong></td><td>কত দ্রুত উত্তর দিচ্ছি?</td><td>p99 latency = ৮০০ms (গড় না, কারণ গড় খারাপ অভিজ্ঞতা লুকায়)</td></tr>
+        <tr><td><strong>Traffic</strong></td><td>কত চাপ আসছে?</td><td>সেকেন্ডে ২,০০০ রিকোয়েস্ট</td></tr>
+        <tr><td><strong>Errors</strong></td><td>কত ভাগ fail করছে?</td><td>৫xx rate ০.৫%</td></tr>
+        <tr><td><strong>Saturation</strong></td><td>কতটা ভরে গেছে?</td><td>CPU ৮৫%, DB connection pool ৯৫%, Kafka consumer lag ২ লাখ</td></tr>
+      </table></div>
+
+      <div class="callout tip">
+        <span class="ttl">🔔 Alert-এর নিয়ম</span>
+        <ul>
+          <li><strong>লক্ষণে alert দিন, কারণে না।</strong> "CPU ৯০%" নিয়ে রাত ৩টায় কাউকে জাগাবেন না। "চেকআউটে ২% error" বা "অর্ডার p99 > ২ সেকেন্ড", এগুলো কাস্টমারকে সরাসরি আঘাত করে, তাই এগুলোতে alert দিন।</li>
+          <li><strong>SLO</strong> (Service Level Objective) ঠিক করুন: "৯৯.৯% চেকআউট রিকোয়েস্ট ১ সেকেন্ডের মধ্যে সফল হবে।" বাকি ০.১% হলো <strong>Error Budget</strong>, সেটা শেষ হলে নতুন ফিচার থামিয়ে স্থিতিশীলতায় মন দিন।</li>
+          <li>প্রতিটা alert-এর সাথে একটা <strong>runbook</strong>: কী দেখবো, কী করবো।</li>
+        </ul>
+      </div>
+      <p>টুল: Prometheus + Grafana (metrics), Loki / ELK (logs), Jaeger / Tempo (traces), সব একসাথে OpenTelemetry দিয়ে। Managed বিকল্প: Datadog, New Relic, Grafana Cloud।</p>
+      <div class="callout solution">
+        <span class="ttl">✅ নিয়ম</span>
+        <p>Microservice-এ যাওয়ার <strong>আগেই</strong> Observability বসান। পরে বসানো মানে অন্ধকারে গাড়ি চালিয়ে তারপর হেডলাইট লাগানো।</p>
+      </div>
+    </section>

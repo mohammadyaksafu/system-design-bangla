@@ -1,0 +1,62 @@
+<section class="chapter" id="database">
+      <div class="ch-num">অধ্যায় ৫</div>
+      <h2>Multiple Database: সবার আলমারি এক না</h2>
+
+      <div class="story">
+        <p>Catalog টিমের লিডার নাদিয়া সমস্যায় পড়েছে। হাটবাজারে এখন ২ লাখ প্রোডাক্ট। শাড়ির আছে "কাপড়ের ধরন, পাড়ের রং", মোবাইলের আছে "RAM, ক্যামেরা, ব্যাটারি", চালের আছে "জাত, বস্তার ওজন"। PostgreSQL-এর টেবিলে প্রতিটা নতুন ক্যাটাগরির জন্য কলাম যোগ করতে করতে টেবিলে ২০০ কলাম, বেশিরভাগই খালি।</p>
+        <p>ওদিকে কাস্টমার সার্চ করে "লাল জামদানি" — আর <code class="inline">LIKE '%লাল%জামদানি%'</code> query ৪ সেকেন্ড নেয়, বানান একটু ভুল হলে কিছুই পায় না।</p>
+        <p>আর হোমপেজ প্রতিবার লোড হলে একই "আজকের অফার" ডাটাবেস থেকে আনা হচ্ছে — সেকেন্ডে ৫,০০০ বার একই query!</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">🏠 উপমা: বাড়ির আলাদা আলাদা আলমারি</span>
+        <p>আপনি কি জামাকাপড়, চাল-ডাল, ওষুধ আর গয়না সব একই আলমারিতে রাখেন? না। জামার জন্য ওয়ার্ডরোব, চালের জন্য ড্রাম, ওষুধের জন্য ছোট বাক্স যেটা হাতের কাছে থাকে, গয়নার জন্য লকার। প্রতিটা জিনিসের প্রকৃতি অনুযায়ী আলাদা সংরক্ষণ।</p>
+        <p>ডাটাবেসও তাই। প্রতিটা ডাটার আচরণ আলাদা — একে বলে <strong>Polyglot Persistence</strong>।</p>
+      </div>
+
+      <div class="table-wrap"><table>
+        <tr><th>ডাটাবেস ধরন</th><th>উদাহরণ</th><th>কিসের জন্য সেরা</th><th>হাটবাজারে কোথায়</th></tr>
+        <tr><td><strong>Relational (SQL)</strong></td><td>PostgreSQL, MySQL</td><td>টাকা-পয়সা, সম্পর্কযুক্ত ডাটা, ACID transaction — "হয় পুরোটা, নয় কিছুই না"</td><td>অর্ডার, পেমেন্ট, ইউজার অ্যাকাউন্ট</td></tr>
+        <tr><td><strong>Document (NoSQL)</strong></td><td>MongoDB</td><td>প্রতিটা রেকর্ডের আকার আলাদা, ঘন ঘন structure বদলায়</td><td>প্রোডাক্ট ক্যাটালগ (শাড়ি বনাম মোবাইল)</td></tr>
+        <tr><td><strong>Key-Value / Cache</strong></td><td>Redis</td><td>মেমোরিতে অতি দ্রুত (মাইক্রোসেকেন্ড) পড়া-লেখা, অস্থায়ী ডাটা</td><td>Session, কার্ট, হোমপেজ cache, rate limit</td></tr>
+        <tr><td><strong>Search Engine</strong></td><td>Elasticsearch, OpenSearch</td><td>Full-text সার্চ, বানান ভুল সহ্য (fuzzy), ফিল্টার, র‍্যাংকিং</td><td>"লাল জামদানি" সার্চ</td></tr>
+        <tr><td><strong>Time-series</strong></td><td>TimescaleDB, InfluxDB</td><td>সময়ের সাথে ক্রমাগত আসা মেট্রিক</td><td>সার্ভার মনিটরিং, ডেলিভারি রাইডারের লোকেশন হিস্টরি</td></tr>
+        <tr><td><strong>Graph</strong></td><td>Neo4j</td><td>সম্পর্কের জাল — "যারা এটা কিনেছে তারা ওটাও..."</td><td>রেকমেন্ডেশন (পরে)</td></tr>
+      </table></div>
+
+      <h3>সবচেয়ে কঠিন প্রশ্ন: ডাটা কীভাবে সিঙ্কে থাকবে?</h3>
+      <p>প্রোডাক্টের আসল ডাটা থাকে MongoDB-তে, কিন্তু সার্চের জন্য কপি থাকে Elasticsearch-এ। দাম বদলালে দুই জায়গাতেই বদলাতে হবে। কোড যদি এভাবে লেখেন:</p>
+      <div class="code"><div class="code-head"><span>❌ Dual Write — বিপজ্জনক</span><button class="copy">কপি</button></div><pre><span class="c-k">await</span> mongo.products.update(id, { price: 1200 });
+<span class="c-c">// এখানে সার্ভার ক্র্যাশ করলে? Elasticsearch-এ পুরনো দাম থেকে যাবে!</span>
+<span class="c-k">await</span> elastic.update(id, { price: 1200 });</pre></div>
+      <p>দুইটা আলাদা সিস্টেমে একসাথে লেখা কখনো ১০০% নিরাপদ না। সমাধান — একটাকে <strong>Source of Truth</strong> ধরুন, তারপর পরিবর্তনটা একটা <strong>event</strong> হিসেবে প্রকাশ করুন, আর বাকিরা সেই event শুনে নিজেদের আপডেট করুক। এই event পৌঁছানোর নির্ভরযোগ্য ব্যবস্থাই হলো আমাদের পরের অধ্যায় — <strong>Kafka</strong>। (আরো নিরাপদ পদ্ধতি: <strong>Outbox Pattern</strong> বা <strong>CDC — Change Data Capture</strong>, যেমন Debezium।)</p>
+
+      <div class="callout tip">
+        <span class="ttl">🧠 Eventual Consistency মেনে নেওয়া</span>
+        <p>Multiple Database মানে ডাটা সব জায়গায় <em>একই মুহূর্তে</em> এক থাকবে না — কয়েক মিলিসেকেন্ড থেকে কয়েক সেকেন্ড পিছিয়ে থাকতে পারে। প্রশ্ন হলো: <strong>ব্যবসার জন্য সেটা কি ঠিক আছে?</strong> সার্চে দাম ২ সেকেন্ড পরে আপডেট হলে সমস্যা নেই। কিন্তু চেকআউটে দাম সবসময় Source of Truth (PostgreSQL/MongoDB) থেকে নিতে হবে, cache বা search থেকে না।</p>
+      </div>
+
+      <div class="split">
+        <div class="yes">
+          <h4>✅ কখন একাধিক ডাটাবেস</h4>
+          <ul>
+            <li>একটা ডাটাবেস নির্দিষ্ট কাজে স্পষ্টভাবে দুর্বল (যেমন SQL-এ full-text সার্চ)</li>
+            <li>Read লোড অনেক বেশি — cache দরকার</li>
+            <li>Microservice-এ প্রতিটা সার্ভিসের ডাটা আলাদা রাখতে</li>
+            <li>ডাটার আকার/আচরণ মৌলিকভাবে আলাদা</li>
+          </ul>
+        </div>
+        <div class="no">
+          <h4>❌ কখন না</h4>
+          <ul>
+            <li>PostgreSQL-ই কাজটা ভালো পারে — এটা JSONB (document), full-text search, এমনকি queue-ও কিছুটা সামলাতে পারে!</li>
+            <li>প্রতিটা নতুন ডাটাবেস = নতুন backup, monitoring, security, শেখার খরচ</li>
+            <li>টিমে কেউ সেই ডাটাবেস চালাতে জানে না</li>
+          </ul>
+        </div>
+      </div>
+      <div class="callout solution">
+        <span class="ttl">✅ নিয়ম</span>
+        <p><strong>"একটা দিয়ে শুরু করুন, ব্যথা হলে দ্বিতীয়টা।"</strong> প্রথম দিনেই ৫টা ডাটাবেস বসানো মানে ৫ গুণ ঝামেলা। সাধারণত প্রথম যে দ্বিতীয় ডাটাবেস আসে সেটা Redis (cache), তারপর search engine।</p>
+      </div>
+    </section>

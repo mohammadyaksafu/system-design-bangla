@@ -1,0 +1,85 @@
+<section class="chapter" id="scaling-db">
+      <div class="ch-num">অধ্যায় ১৫</div>
+      <h2>Replication ও Sharding: খাতার ফটোকপি আর জেলাভিত্তিক খাতা</h2>
+
+      <div class="story">
+        <p>Order ডাটাবেস এখন ২ টেরাবাইট। ৯০% রিকোয়েস্ট শুধু <em>পড়ে</em> ("আমার অর্ডারগুলো দেখাও", রিপোর্ট, অ্যাডমিন প্যানেল), আর তাতেই ডাটাবেস হাঁপিয়ে যাচ্ছে।</p>
+        <p>নাদিয়া ৩টা <strong>Read Replica</strong> বসালো। পড়ার চাপ কমলো। কিন্তু পরদিন অভিযোগ: <em>"অর্ডার দিলাম, কিন্তু 'আমার অর্ডার' পেজে দেখাচ্ছে না!"</em> ২ সেকেন্ড পরে রিফ্রেশ করলে দেখায়। কেন?</p>
+        <p>এক বছর পর আরো বড় সমস্যা: এখন <em>লেখার</em> চাপও এত বেশি যে একটা Primary ডাটাবেস আর পারছে না।</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">📒 উপমা: হেড অফিসের খাতা</span>
+        <p><strong>Replication</strong>: হেড অফিসে একটা মূল খাতা (Primary)। প্রতিটা ব্রাঞ্চে তার ফটোকপি (Replica)। হিসাব <em>দেখতে</em> চাইলে কাছের ব্রাঞ্চে যান। কিন্তু নতুন এন্ট্রি <em>লিখতে</em> হলে হেড অফিসে যেতে হবে। ফটোকপি ব্রাঞ্চে পৌঁছাতে কিছুটা দেরি হয়, এটাই <strong>Replication Lag</strong>।</p>
+        <p><strong>Sharding</strong>: খাতা এত মোটা হয়ে গেলো যে একজন আর সামলাতে পারে না। তাই জেলা অনুযায়ী আলাদা খাতা: ঢাকার কাস্টমার এক খাতায়, চট্টগ্রামের আরেক খাতায়। প্রতিটা খাতা আলাদা কেরানি (সার্ভার) রাখে।</p>
+      </div>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 760 230" role="img" aria-label="Replication and sharding">
+          <text x="180" y="20" text-anchor="middle" class="label">Replication</text>
+          <rect class="box-accent" x="110" y="34" width="140" height="50" rx="9"/>
+          <text x="180" y="57" text-anchor="middle" class="label">Primary</text>
+          <text x="180" y="75" text-anchor="middle" class="tiny">সব লেখা এখানে</text>
+          <line class="arrow dash" x1="150" y1="84" x2="60" y2="150" marker-end="url(#arr)"/>
+          <line class="arrow dash" x1="180" y1="84" x2="180" y2="150" marker-end="url(#arr)"/>
+          <line class="arrow dash" x1="210" y1="84" x2="300" y2="150" marker-end="url(#arr)"/>
+          <text x="255" y="118" class="tiny">কপি (lag)</text>
+          <rect class="box-blue" x="10" y="154" width="100" height="44" rx="8"/><text x="60" y="181" text-anchor="middle">Replica ১</text>
+          <rect class="box-blue" x="130" y="154" width="100" height="44" rx="8"/><text x="180" y="181" text-anchor="middle">Replica ২</text>
+          <rect class="box-blue" x="250" y="154" width="100" height="44" rx="8"/><text x="300" y="181" text-anchor="middle">Replica ৩</text>
+          <text x="180" y="220" text-anchor="middle" class="small">শুধু পড়া এখানে</text>
+
+          <line x1="390" y1="10" x2="390" y2="220" stroke="var(--line)" stroke-width="1.5"/>
+
+          <text x="575" y="20" text-anchor="middle" class="label">Sharding (key = customerId)</text>
+          <rect class="box-accent" x="490" y="34" width="170" height="50" rx="9"/>
+          <text x="575" y="57" text-anchor="middle" class="label">Router</text>
+          <text x="575" y="75" text-anchor="middle" class="tiny">hash(customerId) % 3</text>
+          <line class="arrow" x1="530" y1="84" x2="460" y2="150" marker-end="url(#arr)"/>
+          <line class="arrow" x1="575" y1="84" x2="575" y2="150" marker-end="url(#arr)"/>
+          <line class="arrow" x1="620" y1="84" x2="690" y2="150" marker-end="url(#arr)"/>
+          <rect class="box-amber" x="410" y="154" width="100" height="44" rx="8"/><text x="460" y="181" text-anchor="middle">Shard A</text>
+          <rect class="box-amber" x="525" y="154" width="100" height="44" rx="8"/><text x="575" y="181" text-anchor="middle">Shard B</text>
+          <rect class="box-amber" x="640" y="154" width="100" height="44" rx="8"/><text x="690" y="181" text-anchor="middle">Shard C</text>
+          <text x="575" y="220" text-anchor="middle" class="small">প্রতিটা shard-এ ডাটার আলাদা অংশ</text>
+        </svg>
+        <figcaption>চিত্র ৯: বামে Replication (একই ডাটার কপি, পড়ার চাপ ভাগ)। ডানে Sharding (ডাটা ভাগ, লেখার চাপও ভাগ)।</figcaption>
+      </figure>
+
+      <div class="callout solution">
+        <span class="ttl">✅ "আমার অর্ডার দেখাচ্ছে না" সমস্যার সমাধান: Read-Your-Writes</span>
+        <p>অর্ডার লেখা হলো Primary-তে, কিন্তু "আমার অর্ডার" পড়া হলো Replica থেকে, যেখানে কপি তখনো পৌঁছায়নি। সমাধান: যে ইউজার এইমাত্র কিছু লিখেছে, তার পরের কয়েক সেকেন্ডের রিকোয়েস্ট Primary থেকে পড়ুন। অথবা জরুরি পেজ (অর্ডার কনফার্মেশন) সবসময় Primary থেকে পড়ুন। বাকি রিপোর্ট, অ্যানালিটিক্স Replica থেকে।</p>
+      </div>
+
+      <h3>Sharding-এর কঠিন দিকগুলো</h3>
+      <ul>
+        <li><strong>Shard key বাছাই</strong> সবচেয়ে গুরুত্বপূর্ণ সিদ্ধান্ত। <code class="inline">customerId</code> দিলে একজন কাস্টমারের সব অর্ডার এক জায়গায় থাকে, ভালো। কিন্তু "আজকের সব অর্ডার" খুঁজতে সব shard-এ query করতে হবে।</li>
+        <li><strong>Hot Shard</strong>: জেলা দিয়ে ভাগ করলে ঢাকার shard-এ ৬০% লোড, বাকিরা বসে থাকবে। হাটবাজারে একটা বড় সেলার এক shard-কে একাই গরম করে ফেলেছিলো।</li>
+        <li><strong>Cross-shard join ও transaction</strong> প্রায় অসম্ভব বা খুব ধীর।</li>
+        <li><strong>Resharding</strong>: ৩ থেকে ৬ shard করলে ডাটা সরাতে হয়। <strong>Consistent Hashing</strong> এই সরানোর পরিমাণ কমায়।</li>
+      </ul>
+
+      <div class="callout problem">
+        <span class="ttl">⚠️ Sharding শেষ অস্ত্র, প্রথম না</span>
+        <p>Sharding-এর আগে এই ক্রমে চেষ্টা করুন: <strong>Index ঠিক করা → Query অপটিমাইজ → Cache → Read Replica → Vertical scaling → পুরনো ডাটা archive → Microservice অনুযায়ী DB আলাদা → তারপর Sharding</strong>। একটা ভালোভাবে টিউন করা PostgreSQL অনেক টেরাবাইট ডাটা আর হাজারো query/সেকেন্ড সামলাতে পারে। আর CockroachDB, Vitess, Citus, DynamoDB-র মতো টুল sharding নিজেরা সামলায়, নিজে বানানোর আগে এগুলো দেখুন।</p>
+      </div>
+
+      <div class="split">
+        <div class="yes">
+          <h4>✅ Read Replica কখন</h4>
+          <ul>
+            <li>পড়ার চাপ লেখার চেয়ে অনেক বেশি</li>
+            <li>ভারী রিপোর্ট মূল DB-কে ধীর করছে</li>
+            <li>Primary মরলে দ্রুত failover দরকার</li>
+          </ul>
+        </div>
+        <div class="no">
+          <h4>✅ Sharding কখন</h4>
+          <ul>
+            <li>লেখার চাপ একটা মেশিনের সীমা ছাড়িয়েছে</li>
+            <li>ডাটা একটা মেশিনের ডিস্কে আঁটছে না</li>
+            <li>উপরের সব সহজ উপায় শেষ</li>
+          </ul>
+        </div>
+      </div>
+    </section>

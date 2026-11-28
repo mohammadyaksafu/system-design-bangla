@@ -1,0 +1,117 @@
+<section class="chapter" id="worker">
+      <div class="ch-num">অধ্যায় ৩</div>
+      <h2>Worker: রান্নাঘরের বাবুর্চি</h2>
+
+      <div class="story">
+        <p>হাটবাজার এখন দিনে ২,০০০ অর্ডার পায়। কিন্তু কাস্টমাররা অভিযোগ করছে — "অর্ডার বাটনে চাপ দিলে ৮-১০ সেকেন্ড ঘুরতেই থাকে!"</p>
+        <p>করিম কোড খুলে দেখলো, অর্ডার API-এর ভেতরে এসব হচ্ছে:</p>
+        <ol>
+          <li>অর্ডার ডাটাবেসে সেভ — <em>৫০ ms</em></li>
+          <li>PDF ইনভয়েস তৈরি — <em>২ সেকেন্ড</em></li>
+          <li>ইমেইল পাঠানো — <em>১.৫ সেকেন্ড</em></li>
+          <li>SMS পাঠানো — <em>১ সেকেন্ড</em></li>
+          <li>প্রোডাক্টের ছবি থেকে thumbnail — <em>৩ সেকেন্ড</em></li>
+        </ol>
+        <p>আর একদিন SMS গেটওয়ে ডাউন ছিলো — পুরো অর্ডারই fail! কাস্টমার টাকা দিতে চাইলেও পারলো না, শুধু একটা SMS-এর জন্য।</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">🍛 উপমা: রেস্টুরেন্টের ওয়েটার আর বাবুর্চি</span>
+        <p>পুরান ঢাকার একটা বিরিয়ানির দোকানে ওয়েটার অর্ডার নিয়ে <strong>একটা স্লিপ</strong> রান্নাঘরের তারে ঝুলিয়ে দেয়, তারপর সাথে সাথে পরের কাস্টমারের কাছে যায়। সে নিজে দাঁড়িয়ে বিরিয়ানি রান্না দেখে না। রান্নাঘরে ৩ জন বাবুর্চি একে একে স্লিপ নিয়ে রান্না করে।</p>
+        <ul>
+          <li>ওয়েটার = <strong>API সার্ভার</strong> (দ্রুত সাড়া দেয়)</li>
+          <li>স্লিপের তার = <strong>Queue</strong> (কাজের তালিকা)</li>
+          <li>বাবুর্চি = <strong>Worker</strong> (পেছনে ধীরে-সুস্থে ভারী কাজ করে)</li>
+        </ul>
+        <p>ভিড় বাড়লে? আরেকজন বাবুর্চি আনো। ওয়েটারের কিছু বদলাতে হয় না।</p>
+      </div>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 760 260" role="img" aria-label="API, queue, workers">
+          <rect class="box-blue" x="14" y="100" width="110" height="56" rx="10"/>
+          <text x="69" y="133" text-anchor="middle" class="label">👤 কাস্টমার</text>
+          <line class="arrow" x1="124" y1="120" x2="186" y2="120" marker-end="url(#arr)"/>
+          <line class="arrow-accent" x1="186" y1="140" x2="124" y2="140" marker-end="url(#arrA)"/>
+          <text x="155" y="160" text-anchor="middle" class="tiny">২০০ms-এ উত্তর</text>
+          <rect class="box-accent" x="190" y="96" width="130" height="64" rx="10"/>
+          <text x="255" y="124" text-anchor="middle" class="label">API সার্ভার</text>
+          <text x="255" y="144" text-anchor="middle" class="small">অর্ডার সেভ + job দাও</text>
+          <line class="arrow" x1="320" y1="128" x2="372" y2="128" marker-end="url(#arr)"/>
+          <rect class="box-amber" x="376" y="98" width="150" height="60" rx="10"/>
+          <text x="451" y="124" text-anchor="middle" class="label">📋 Queue</text>
+          <text x="451" y="143" text-anchor="middle" class="small">Redis / RabbitMQ / SQS</text>
+          <line class="arrow" x1="526" y1="128" x2="590" y2="48" marker-end="url(#arr)"/>
+          <line class="arrow" x1="526" y1="128" x2="590" y2="128" marker-end="url(#arr)"/>
+          <line class="arrow" x1="526" y1="128" x2="590" y2="208" marker-end="url(#arr)"/>
+          <rect class="box-purple" x="594" y="22" width="150" height="50" rx="9"/><text x="669" y="45" text-anchor="middle" class="label">Worker ১</text><text x="669" y="63" text-anchor="middle" class="tiny">PDF ইনভয়েস</text>
+          <rect class="box-purple" x="594" y="103" width="150" height="50" rx="9"/><text x="669" y="126" text-anchor="middle" class="label">Worker ২</text><text x="669" y="144" text-anchor="middle" class="tiny">ইমেইল / SMS</text>
+          <rect class="box-purple" x="594" y="184" width="150" height="50" rx="9"/><text x="669" y="207" text-anchor="middle" class="label">Worker ৩</text><text x="669" y="225" text-anchor="middle" class="tiny">ছবি resize</text>
+          <rect class="box-red" x="376" y="200" width="150" height="44" rx="9"/>
+          <text x="451" y="227" text-anchor="middle" class="small">☠ Dead Letter Queue</text>
+          <line class="arrow dash" x1="594" y1="215" x2="528" y2="222" marker-end="url(#arr)"/>
+        </svg>
+        <figcaption>চিত্র ৩: API তাড়াতাড়ি উত্তর দেয়, ভারী কাজ Queue হয়ে Worker-এর কাছে যায়। বারবার fail হওয়া job যায় Dead Letter Queue-তে।</figcaption>
+      </figure>
+
+      <h3>কোডে দেখি (Node.js + BullMQ)</h3>
+      <div class="code"><div class="code-head"><span>api/orders.js — ওয়েটার</span><button class="copy">কপি</button></div><pre><span class="c-k">import</span> { Queue } <span class="c-k">from</span> <span class="c-s">"bullmq"</span>;
+<span class="c-k">const</span> jobs = <span class="c-k">new</span> Queue(<span class="c-s">"order-jobs"</span>, { connection: { host: <span class="c-s">"cache"</span> } });
+
+app.post(<span class="c-s">"/orders"</span>, <span class="c-k">async</span> (req, res) =&gt; {
+  <span class="c-k">const</span> order = <span class="c-k">await</span> db.orders.create(req.body);   <span class="c-c">// শুধু জরুরি কাজটা এখানে</span>
+
+  <span class="c-k">await</span> jobs.add(<span class="c-s">"send-invoice"</span>, { orderId: order.id }, {
+    attempts: 5,                                  <span class="c-c">// fail হলে ৫ বার চেষ্টা</span>
+    backoff: { type: <span class="c-s">"exponential"</span>, delay: 2000 }  <span class="c-c">// ২s, ৪s, ৮s...</span>
+  });
+
+  res.status(201).json({ id: order.id, status: <span class="c-s">"confirmed"</span> }); <span class="c-c">// সাথে সাথে উত্তর</span>
+});</pre></div>
+
+      <div class="code"><div class="code-head"><span>worker/invoice.js — বাবুর্চি</span><button class="copy">কপি</button></div><pre><span class="c-k">import</span> { Worker } <span class="c-k">from</span> <span class="c-s">"bullmq"</span>;
+
+<span class="c-k">new</span> Worker(<span class="c-s">"order-jobs"</span>, <span class="c-k">async</span> (job) =&gt; {
+  <span class="c-k">const</span> order = <span class="c-k">await</span> db.orders.find(job.data.orderId);
+
+  <span class="c-c">// Idempotency: আগে পাঠানো হয়ে থাকলে আবার পাঠাবো না</span>
+  <span class="c-k">if</span> (order.invoiceSentAt) <span class="c-k">return</span>;
+
+  <span class="c-k">const</span> pdf = <span class="c-k">await</span> makeInvoicePdf(order);
+  <span class="c-k">await</span> mailer.send(order.email, <span class="c-s">"আপনার ইনভয়েস"</span>, pdf);
+  <span class="c-k">await</span> db.orders.update(order.id, { invoiceSentAt: <span class="c-k">new</span> Date() });
+}, { connection: { host: <span class="c-s">"cache"</span> }, concurrency: 5 });</pre></div>
+
+      <div class="callout tip">
+        <span class="ttl">🔑 Worker-এর তিনটা সোনার নিয়ম</span>
+        <ol>
+          <li><strong>Idempotent হতে হবে</strong> — একই job দুইবার চললেও ফল যেন একই থাকে (কাস্টমার যেন দুইটা ইমেইল না পায়, দুইবার টাকা না কাটে)। Queue সাধারণত "at-least-once" ডেলিভারি দেয়, মানে মাঝে মাঝে একই job দুইবার আসবেই।</li>
+          <li><strong>Retry with backoff</strong> — fail হলে সাথে সাথে না, একটু অপেক্ষা করে আবার চেষ্টা। বাইরের সার্ভিস (SMS gateway) সাময়িক ডাউন থাকতে পারে।</li>
+          <li><strong>Dead Letter Queue (DLQ)</strong> — ৫ বার চেষ্টা করেও না হলে আলাদা জায়গায় রাখো, যাতে কেউ পরে দেখে ঠিক করতে পারে। হারিয়ে যেতে দিও না।</li>
+        </ol>
+      </div>
+
+      <div class="split">
+        <div class="yes">
+          <h4>✅ কখন Worker লাগবে</h4>
+          <ul>
+            <li>কাজটা ধীর (১ সেকেন্ডের বেশি) এবং ইউজারের সাথে সাথে ফল দেখার দরকার নেই</li>
+            <li>বাইরের অনির্ভরযোগ্য সার্ভিস কল (ইমেইল, SMS, পেমেন্ট webhook)</li>
+            <li>ভারী CPU কাজ: ছবি/ভিডিও প্রসেসিং, PDF, রিপোর্ট</li>
+            <li>নির্ধারিত সময়ের কাজ (cron): রাত ১২টায় রিপোর্ট, প্রতি ঘণ্টায় সিঙ্ক</li>
+            <li>হঠাৎ ভিড় সামলাতে (traffic spike কে queue-তে জমিয়ে ধীরে প্রসেস)</li>
+          </ul>
+        </div>
+        <div class="no">
+          <h4>❌ কখন লাগবে না</h4>
+          <ul>
+            <li>ইউজার এখনই ফল চায় — যেমন লগইন, সার্চ রেজাল্ট, কার্টে যোগ করা</li>
+            <li>কাজটা ৫০ms-এ শেষ হয় — queue-র ওভারহেডই বেশি পড়বে</li>
+            <li>যেখানে কঠোর ধারাবাহিকতা (strict ordering + transaction) লাগে আর আলাদা করলে জটিলতা বাড়ে</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="story">
+        <p>Worker বসানোর পর অর্ডার API এখন ২০০ms-এ উত্তর দেয়। SMS গেটওয়ে ডাউন থাকলেও অর্ডার হয়, SMS পরে চলে যায়। ঈদের আগের রাতে ভিড় বাড়লে রহিম শুধু <code class="inline">docker compose up --scale worker=6</code> চালায়। Docker আর Worker একসাথে কাজ করছে!</p>
+      </div>
+    </section>

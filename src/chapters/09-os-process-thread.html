@@ -1,0 +1,85 @@
+<section class="chapter" id="os-process">
+      <div class="ch-num">অধ্যায় ৯</div>
+      <h2>Process, Thread ও Event Loop: রেস্টুরেন্টের রান্নাঘর আবার</h2>
+
+      <div class="story">
+        <p>হাটবাজার ৮ কোরের নতুন সার্ভার কিনলো। কিন্তু অবাক কাণ্ড, Node.js অ্যাপ চালু করার পর মনিটরে দেখা যাচ্ছে একটা কোর ১০০%, বাকি ৭টা প্রায় ঘুমিয়ে। আর একটা ভারী রিপোর্ট বানানোর API চললে সেই সময়ে বাকি সব ইউজারের রিকোয়েস্টও আটকে থাকে।</p>
+        <p>অন্যদিকে Python টিমের অভিযোগ: "আমরা ৮টা thread চালাচ্ছি, তবুও CPU-র কাজ দ্রুত হচ্ছে না!"</p>
+        <p>সুমি বললো, "সমস্যাটা System Design-এর না, Operating System-এর। চলো একদম গোড়া থেকে বুঝি।"</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">🍳 উপমা: রেস্টুরেন্ট, রান্নাঘর আর বাবুর্চি</span>
+        <ul>
+          <li><strong>Program</strong> = রেসিপির বই। শুধু লেখা, নিজে কিছু করে না।</li>
+          <li><strong>Process</strong> = একটা চালু রান্নাঘর। নিজের চুলা, নিজের হাঁড়ি-পাতিল, নিজের ফ্রিজ (নিজস্ব memory)। এক রান্নাঘরে আগুন লাগলে পাশেরটা নিরাপদ।</li>
+          <li><strong>Thread</strong> = একই রান্নাঘরের কয়েকজন বাবুর্চি। একই ফ্রিজ, একই মসলা শেয়ার করে (shared memory)। দ্রুত সমন্বয় হয়, কিন্তু দুইজন একই হাঁড়িতে একসাথে লবণ দিলে ঝামেলা (পরের অধ্যায়ে race condition)।</li>
+          <li><strong>CPU core</strong> = চুলা। ৮টা চুলা মানে একসাথে সর্বোচ্চ ৮টা রান্না সত্যিই চলতে পারে।</li>
+          <li><strong>Context switch</strong> = বাবুর্চি একটা রান্না থামিয়ে আরেকটা ধরলো। হাত ধোয়া, নোট দেখা, আবার শুরু, এতে সময় নষ্ট হয়।</li>
+        </ul>
+      </div>
+
+      <h3>Process বনাম Thread</h3>
+      <div class="table-wrap"><table>
+        <tr><th>বিষয়</th><th>Process</th><th>Thread</th></tr>
+        <tr><td>Memory</td><td>নিজস্ব, আলাদা</td><td>একই process-এর সবার সাথে শেয়ার</td></tr>
+        <tr><td>তৈরির খরচ</td><td>বেশি (কয়েক ms, কয়েক MB)</td><td>কম</td></tr>
+        <tr><td>যোগাযোগ</td><td>ধীর (pipe, socket, IPC)</td><td>দ্রুত (একই ভেরিয়েবল)</td></tr>
+        <tr><td>একজন ক্র্যাশ করলে</td><td>শুধু সে মরে</td><td>পুরো process মরতে পারে</td></tr>
+        <tr><td>ঝুঁকি</td><td>কম</td><td>Race condition, deadlock</td></tr>
+      </table></div>
+
+      <h3>দুই ধরনের কাজ: CPU-bound আর I/O-bound</h3>
+      <p>এটাই এই অধ্যায়ের সবচেয়ে গুরুত্বপূর্ণ ধারণা। আপনার কাজ কোন ধরনের, তার উপর নির্ভর করে কোন সমাধান কাজ করবে।</p>
+      <div class="split">
+        <div class="yes">
+          <h4>⏳ I/O-bound (অপেক্ষার কাজ)</h4>
+          <p>বেশিরভাগ সময় অপেক্ষা: ডাটাবেসের উত্তর, বাইরের API, ফাইল পড়া। ওয়েব সার্ভারের ৯০% কাজ এমন।</p>
+          <p><strong>সমাধান:</strong> অপেক্ষার সময় অন্য কাজ ধরো: event loop / async, বা অনেক thread।</p>
+        </div>
+        <div class="no">
+          <h4>🔥 CPU-bound (হিসাবের কাজ)</h4>
+          <p>CPU সারাক্ষণ ব্যস্ত: ছবি resize, PDF, encryption, ML inference, বড় রিপোর্টের হিসাব।</p>
+          <p><strong>সমাধান:</strong> একাধিক core কাজে লাগাও: একাধিক process বা worker thread, অথবা কাজটা আলাদা worker-এ পাঠাও।</p>
+        </div>
+      </div>
+
+      <h3>Event Loop: এক ওয়েটার, একশো টেবিল</h3>
+      <div class="callout analogy">
+        <span class="ttl">🧑‍🍳 Node.js-এর ওয়েটার</span>
+        <p>Node.js-এ একজনই ওয়েটার (একটা main thread)। সে অর্ডার নিয়ে রান্নাঘরে দেয় (DB query পাঠায়), তারপর রান্না শেষ হওয়ার <em>অপেক্ষা না করে</em> পরের টেবিলে যায়। রান্না হলে রান্নাঘর ঘণ্টা বাজায় (callback/Promise), ওয়েটার খাবার দিয়ে আসে। একজন ওয়েটার এভাবে হাজারো টেবিল সামলাতে পারে, কারণ বেশিরভাগ সময় শুধু অপেক্ষা।</p>
+        <p>কিন্তু ওয়েটারকে যদি বলেন "নিজে বসে ১০ কেজি পেঁয়াজ কাটো" (CPU-bound কাজ), তখন সে আর কোনো টেবিলে যেতে পারবে না। পুরো রেস্টুরেন্ট থেমে যায়। হাটবাজারের রিপোর্ট API ঠিক এটাই করছিলো।</p>
+      </div>
+
+      <div class="code"><div class="code-head"><span>❌ event loop আটকে দেওয়া বনাম ✅ সমাধান</span><button class="copy">কপি</button></div><pre><span class="c-c">// ❌ main thread-এ ভারী হিসাব — এই ৩ সেকেন্ড বাকি সব ইউজার অপেক্ষা করবে</span>
+app.get(<span class="c-s">"/report"</span>, (req, res) =&gt; {
+  <span class="c-k">const</span> result = crunchMillionsOfRows();   <span class="c-c">// CPU-bound, sync</span>
+  res.json(result);
+});
+
+<span class="c-c">// ✅ সমাধান ১: worker thread-এ পাঠাও (অন্য core ব্যবহার হবে)</span>
+<span class="c-k">import</span> { Worker } <span class="c-k">from</span> <span class="c-s">"node:worker_threads"</span>;
+app.get(<span class="c-s">"/report"</span>, (req, res) =&gt; {
+  <span class="c-k">const</span> w = <span class="c-k">new</span> Worker(<span class="c-s">"./report-worker.js"</span>);
+  w.once(<span class="c-s">"message"</span>, (result) =&gt; res.json(result));
+});
+
+<span class="c-c">// ✅ সমাধান ২: queue-তে job দাও, ইউজারকে পরে ইমেইলে পাঠাও (অধ্যায় ৩)</span>
+
+<span class="c-c">// ✅ ৮ কোর কাজে লাগাতে: core প্রতি একটা process (cluster / PM2 / Kubernetes replica)</span>
+<span class="c-c">//    pm2 start server.js -i max</span></pre></div>
+
+      <div class="callout tip">
+        <span class="ttl">🐍 Python-এর GIL রহস্য</span>
+        <p>CPython-এ <strong>GIL (Global Interpreter Lock)</strong> আছে: এক process-এ একসাথে একটাই thread Python কোড চালাতে পারে। তাই CPU-bound কাজে thread বাড়িয়ে লাভ নেই। I/O-bound কাজে thread বা <code class="inline">asyncio</code> ঠিক আছে, কারণ অপেক্ষার সময় GIL ছেড়ে দেওয়া হয়।</p>
+        <p><strong>সমাধান:</strong> CPU-bound কাজে <code class="inline">multiprocessing</code> / একাধিক Gunicorn worker process, অথবা NumPy-র মতো লাইব্রেরি যা ভেতরে C-তে চলে আর GIL ছেড়ে দেয়। (নতুন Python ভার্সনে GIL ছাড়া "free-threaded" বিল্ডও আসছে।)</p>
+      </div>
+
+      <h3>System Design-এ এর মানে কী?</h3>
+      <ul>
+        <li><strong>কতগুলো worker চালাবো?</strong> CPU-bound হলে মোটামুটি core সংখ্যার সমান। I/O-bound হলে বেশি (core × ২ থেকে শুরু করে মেপে দেখুন)।</li>
+        <li><strong>Docker/Kubernetes-এ CPU limit</strong> দিলে আপনার অ্যাপ কতগুলো core পাবে সেটা মিলিয়ে worker সংখ্যা ঠিক করুন। ৮ কোর মেশিনে container-কে ১ কোর দিয়ে ৮টা worker চালালে শুধু context switch বাড়বে।</li>
+        <li><strong>Thread pool আর connection pool</strong> সীমিত রাখুন। ১০,০০০ thread মানে অনেক memory আর context switch।</li>
+        <li><strong>Process-এর বিচ্ছিন্নতা</strong> কাজে লাগান: ঝুঁকিপূর্ণ কাজ (ইউজারের আপলোড করা ফাইল পার্স করা) আলাদা process বা container-এ।</li>
+      </ul>
+    </section>

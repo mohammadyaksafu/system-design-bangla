@@ -1,0 +1,97 @@
+<section class="chapter" id="ml-recsys">
+      <div class="ch-num">অধ্যায় ২১</div>
+      <h2>ডিজাইন কেস: "আপনার জন্য" Recommendation সিস্টেম</h2>
+
+      <div class="story">
+        <p>হাটবাজারের হোমপেজে একটা "আপনার জন্য" সারি দরকার। শর্তগুলো:</p>
+        <ul>
+          <li>২০ লাখ প্রোডাক্ট, ৫০ লাখ কাস্টমার</li>
+          <li>হোমপেজ লোড হতে হবে ২০০ms-এর মধ্যে, recommendation-এর ভাগে মাত্র ৫০ms</li>
+          <li>কেউ এইমাত্র বাচ্চার জামা দেখলে, পরের পেজেই যেন সেটার প্রভাব পড়ে</li>
+          <li>নতুন কাস্টমার (কোনো ইতিহাস নেই) কেও কিছু দেখাতে হবে</li>
+        </ul>
+        <p>তানিয়ার প্রথম ভাবনা: "প্রতিটা রিকোয়েস্টে ২০ লাখ প্রোডাক্টের প্রতিটার জন্য মডেল চালিয়ে স্কোর বের করবো।" রহিম হিসাব করলো: ২০ লাখ × ১ মাইক্রোসেকেন্ড = ২ সেকেন্ড, প্রতিটা রিকোয়েস্টে। অসম্ভব।</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">💍 উপমা: বিয়ের জন্য পাত্র-পাত্রী খোঁজা</span>
+        <p>ঘটক সারা দেশের সবার বায়োডাটা খুঁটিয়ে পড়েন না। প্রথমে দ্রুত ছাঁকনি: একই জেলা, বয়সের সীমা, পড়াশোনা মিলে এমন ৫০০ জন (<strong>Candidate Generation</strong>, দ্রুত, মোটামুটি)। তারপর সেই ৫০০ জনের বায়োডাটা মনোযোগ দিয়ে পড়ে সেরা ১০ জনকে সাজান (<strong>Ranking</strong>, ধীর, নিখুঁত)। শেষে পরিবারের পছন্দ মিলিয়ে চূড়ান্ত তালিকা (<strong>Re-ranking / ব্যবসার নিয়ম</strong>)।</p>
+      </div>
+
+      <h3>তিন ধাপের ফানেল</h3>
+      <figure class="diagram">
+        <svg viewBox="0 0 760 230" role="img" aria-label="Recommendation funnel">
+          <polygon points="20,20 740,20 640,70 120,70" class="box-blue"/>
+          <text x="380" y="42" text-anchor="middle" class="label">২০,০০,০০০ প্রোডাক্ট</text>
+          <text x="380" y="60" text-anchor="middle" class="tiny">১. Candidate Generation — embedding + ANN সার্চ, জনপ্রিয়, সম্প্রতি দেখা — ~১০ms</text>
+          <polygon points="120,80 640,80 560,130 200,130" class="box-amber"/>
+          <text x="380" y="102" text-anchor="middle" class="label">~৫০০ প্রার্থী</text>
+          <text x="380" y="120" text-anchor="middle" class="tiny">২. Ranking — ভারী মডেল, অনেক feature — ~২৫ms</text>
+          <polygon points="200,140 560,140 500,190 260,190" class="box-purple"/>
+          <text x="380" y="162" text-anchor="middle" class="label">সেরা ৫০</text>
+          <text x="380" y="180" text-anchor="middle" class="tiny">৩. Re-rank — স্টক, বৈচিত্র্য, নিয়ম</text>
+          <rect class="box-accent" x="290" y="198" width="180" height="28" rx="8"/>
+          <text x="380" y="217" text-anchor="middle" class="small" style="fill:var(--text)">হোমপেজে ১০টা ✅</text>
+        </svg>
+        <figcaption>প্রতিটা ধাপে সংখ্যা কমে, আর প্রতিটা প্রার্থীর পেছনে খরচ বাড়ে।</figcaption>
+      </figure>
+
+      <h3>১. Candidate Generation: Embedding আর Vector সার্চ</h3>
+      <p>প্রতিটা প্রোডাক্ট আর কাস্টমারকে একটা সংখ্যার তালিকা (যেমন ৬৪টা সংখ্যা) হিসেবে প্রকাশ করা হয়, যাকে বলে <strong>embedding</strong>। মডেল এমনভাবে শেখে যে একসাথে কেনা বা দেখা জিনিসগুলোর embedding কাছাকাছি থাকে। জামদানি আর টাঙ্গাইল শাড়ি কাছাকাছি, শাড়ি আর ক্রিকেট ব্যাট দূরে।</p>
+      <p>"এই কাস্টমারের সবচেয়ে কাছের ৫০০ প্রোডাক্ট" খুঁজতে সব ২০ লাখের সাথে তুলনা না করে <strong>ANN (Approximate Nearest Neighbor)</strong> index ব্যবহার করা হয়: FAISS, ScaNN, বা vector database (pgvector, Milvus, Qdrant)। ৯৯% সঠিক, কিন্তু হাজার গুণ দ্রুত।</p>
+      <p>একাধিক উৎস মিলিয়ে প্রার্থী: embedding থেকে ৩০০, "এইমাত্র দেখা জিনিসের মতো" ১০০, ট্রেন্ডিং ১০০।</p>
+
+      <h3>২. Ranking: Feature Store-এর ভূমিকা</h3>
+      <p>Ranking মডেলের প্রতিটা প্রার্থীর জন্য অনেক feature লাগে: প্রোডাক্টের দাম, রেটিং, গত ৭ দিনে বিক্রি, কাস্টমারের পছন্দের ক্যাটাগরি, এই সেশনে কী দেখেছে...</p>
+      <div class="table-wrap"><table>
+        <tr><th>Feature-এর ধরন</th><th>কোথায় হিসাব</th><th>কোথায় রাখা</th><th>উদাহরণ</th></tr>
+        <tr><td><strong>Batch feature</strong></td><td>রাতে Spark/SQL জব</td><td>Offline store (data warehouse) + Online store (Redis)</td><td>গত ৩০ দিনে কেনা, পছন্দের ক্যাটাগরি</td></tr>
+        <tr><td><strong>Streaming feature</strong></td><td>Kafka event থেকে মিনিটে মিনিটে</td><td>Online store (Redis)</td><td>গত ১০ মিনিটে দেখা ক্যাটাগরি</td></tr>
+        <tr><td><strong>Request feature</strong></td><td>রিকোয়েস্টের সাথেই আসে</td><td>—</td><td>ডিভাইস, সময়, লোকেশন</td></tr>
+      </table></div>
+      <p><strong>Feature Store</strong> (যেমন Feast) নিশ্চিত করে training আর serving একই সংজ্ঞা থেকে একই feature পায়, আর training-এর সময় "সেই মুহূর্তে কী জানা ছিলো" (point-in-time correct) সেটাই ব্যবহার হয়, ভবিষ্যতের তথ্য ঢুকে পড়ে না (<strong>data leakage</strong>)।</p>
+
+      <h3>পুরো আর্কিটেকচার</h3>
+      <figure class="diagram">
+        <svg viewBox="0 0 760 300" role="img" aria-label="Recommendation architecture">
+          <text x="190" y="18" text-anchor="middle" class="label">🌙 Offline (রাতে)</text>
+          <text x="570" y="18" text-anchor="middle" class="label">⚡ Online (প্রতি রিকোয়েস্টে)</text>
+          <line x1="380" y1="8" x2="380" y2="292" stroke="var(--line)" stroke-width="1.5"/>
+          <rect class="box-blue" x="20" y="34" width="150" height="44" rx="9"/><text x="95" y="61" text-anchor="middle">Data Warehouse</text>
+          <rect class="box-purple" x="210" y="34" width="150" height="44" rx="9"/><text x="285" y="61" text-anchor="middle">Training (GPU)</text>
+          <line class="arrow" x1="170" y1="56" x2="208" y2="56" marker-end="url(#arr)"/>
+          <rect class="box" x="210" y="110" width="150" height="44" rx="9"/><text x="285" y="137" text-anchor="middle">Model Registry</text>
+          <line class="arrow" x1="285" y1="78" x2="285" y2="108" marker-end="url(#arr)"/>
+          <rect class="box-amber" x="20" y="110" width="150" height="44" rx="9"/><text x="95" y="137" text-anchor="middle">ANN Index বিল্ড</text>
+          <line class="arrow" x1="95" y1="78" x2="95" y2="108" marker-end="url(#arr)"/>
+          <rect class="box-amber" x="20" y="200" width="150" height="44" rx="9"/><text x="95" y="220" text-anchor="middle">Batch features</text><text x="95" y="236" text-anchor="middle" class="tiny">→ Redis-এ লোড</text>
+          <line class="arrow" x1="95" y1="154" x2="95" y2="198" marker-end="url(#arr)"/>
+          <rect class="box-blue" x="210" y="200" width="150" height="44" rx="9"/><text x="285" y="220" text-anchor="middle">Kafka → Stream</text><text x="285" y="236" text-anchor="middle" class="tiny">সদ্য দেখা → Redis-এ</text>
+
+          <rect class="box-accent" x="410" y="34" width="150" height="44" rx="9"/><text x="485" y="61" text-anchor="middle">📱 হোমপেজ</text>
+          <rect class="box-purple" x="600" y="34" width="150" height="44" rx="9"/><text x="675" y="54" text-anchor="middle">Reco সার্ভিস</text><text x="675" y="70" text-anchor="middle" class="tiny">বাজেট ৫০ms</text>
+          <line class="arrow" x1="560" y1="56" x2="598" y2="56" marker-end="url(#arr)"/>
+          <rect class="box-amber" x="410" y="120" width="150" height="44" rx="9"/><text x="485" y="140" text-anchor="middle">১. ANN সার্চ</text><text x="485" y="156" text-anchor="middle" class="tiny">৫০০ প্রার্থী</text>
+          <rect class="box-amber" x="600" y="120" width="150" height="44" rx="9"/><text x="675" y="140" text-anchor="middle">Online Feature</text><text x="675" y="156" text-anchor="middle" class="tiny">Redis থেকে</text>
+          <line class="arrow" x1="640" y1="78" x2="520" y2="118" marker-end="url(#arr)"/>
+          <line class="arrow" x1="675" y1="78" x2="675" y2="118" marker-end="url(#arr)"/>
+          <rect class="box-purple" x="500" y="205" width="170" height="44" rx="9"/><text x="585" y="225" text-anchor="middle">২. Ranking মডেল</text><text x="585" y="241" text-anchor="middle" class="tiny">৩. Re-rank → ১০টা</text>
+          <line class="arrow" x1="485" y1="164" x2="560" y2="203" marker-end="url(#arr)"/>
+          <line class="arrow" x1="675" y1="164" x2="610" y2="203" marker-end="url(#arr)"/>
+          <path class="arrow dash" d="M170,132 C300,170 360,140 408,140" marker-end="url(#arr)"/>
+          <path class="arrow dash" d="M360,140 C430,190 470,215 498,222" marker-end="url(#arr)"/>
+          <text x="570" y="282" text-anchor="middle" class="small">ক্লিক/কেনা → Kafka → পরের training-এর লেবেল</text>
+        </svg>
+        <figcaption>ভারী কাজ রাতে, হালকা কাজ রিকোয়েস্টে। Batch আর stream feature দুটোই Redis-এ জমা হয়, Reco সার্ভিস সেখান থেকে পড়ে। আর ইউজারের প্রতিক্রিয়া আবার ডাটা হয়ে ফিরে আসে।</figcaption>
+      </figure>
+
+      <h3>যে সমস্যাগুলো ইন্টারভিউয়ার শুনতে চায়</h3>
+      <ul>
+        <li><strong>Cold start</strong>: নতুন কাস্টমার → জনপ্রিয় ও লোকেশনভিত্তিক তালিকা, অনবোর্ডিং-এ পছন্দ জিজ্ঞেস। নতুন প্রোডাক্ট → ছবি ও বিবরণ থেকে content-based embedding, আর কিছু "exploration" সুযোগ।</li>
+        <li><strong>Feedback loop / popularity bias</strong>: যা দেখাই তাই ক্লিক হয়, তাই আবার সেটাই দেখাই। সমাধান: কিছু অংশে নতুন জিনিস দেখানো (exploration), বৈচিত্র্যের নিয়ম।</li>
+        <li><strong>ব্যবসার নিয়ম</strong>: স্টক নেই এমন জিনিস বাদ, একই বিক্রেতার ১০টা না, অপ্রাপ্তবয়স্কদের জন্য কিছু ক্যাটাগরি বাদ।</li>
+        <li><strong>Latency বাঁচাতে</strong>: জনপ্রিয় কাস্টমারদের ফল কয়েক মিনিট cache, মডেল ছোট করা (distillation, quantization), CPU-তে চালানো যায় এমন ranking মডেল।</li>
+        <li><strong>Fallback</strong>: Reco সার্ভিস timeout হলে "ট্রেন্ডিং" তালিকা দেখান। হোমপেজ কখনো ফাঁকা থাকবে না (Circuit Breaker অধ্যায় মনে আছে?)।</li>
+        <li><strong>মাপকাঠি</strong>: offline-এ Recall@K, NDCG; online-এ CTR, conversion, প্রতি ভিজিটে আয়। শেষ সিদ্ধান্ত A/B test-এ।</li>
+      </ul>
+    </section>

@@ -1,0 +1,178 @@
+<section class="chapter" id="cases">
+      <div class="ch-num">অধ্যায় ২৭</div>
+      <h2>Case Study প্রশ্ন ও উত্তর</h2>
+      <p>ইন্টারভিউ বা বাস্তব কাজে এই ধরনের প্রশ্ন আসে। উত্তর দেখার আগে নিজে ২ মিনিট ভাবুন — আর মনে রাখুন, ভালো উত্তর সবসময় শুরু হয় <strong>"এটা নির্ভর করে..."</strong> দিয়ে, তারপর কিসের উপর নির্ভর করে সেটা ব্যাখ্যা।</p>
+
+      <details class="qa"><summary>কেস ১: ৪ জনের একটা স্টার্টআপ ফুড ডেলিভারি অ্যাপ বানাচ্ছে। CTO বলছেন শুরু থেকেই Microservice + Kafka দিয়ে বানাতে, "পরে স্কেল করতে হবে তো।" আপনি কী বলবেন?</summary>
+        <div class="ans">
+          <p><strong>সুপারিশ: Modular Monolith + PostgreSQL + Docker দিয়ে শুরু।</strong></p>
+          <ul>
+            <li>৪ জনের টিম ১০টা সার্ভিস, Kafka cluster, Kubernetes চালাতে গেলে ফিচার বানানোর সময়ই পাবে না।</li>
+            <li>স্টার্টআপের সবচেয়ে বড় ঝুঁকি স্কেল না — ঝুঁকি হলো কেউ প্রোডাক্ট ব্যবহারই করবে না। দ্রুত শিখতে আর বদলাতে Monolith সেরা।</li>
+            <li>শুরুতে ডোমেইনের সীমানা ভুল আন্দাজ করা খুব স্বাভাবিক। Monolith-এ সীমানা বদলানো = কোড refactor; Microservice-এ = API, ডাটা মাইগ্রেশন, একাধিক টিমের সমন্বয়।</li>
+            <li>কোডটা module অনুযায়ী পরিষ্কার ভাগ করে রাখুন (order, restaurant, rider), যাতে পরে দরকার হলে আলাদা করা সহজ হয়।</li>
+            <li>রাইডারের লাইভ লোকেশন? শুরুতে WebSocket + Redis যথেষ্ট।</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="qa"><summary>কেস ২: ইউজার রেজিস্ট্রেশন করলে welcome ইমেইল যায়, কিন্তু রেজিস্ট্রেশন পেজ ৫ সেকেন্ড লোড হয়। কী করবেন? Kafka লাগবে?</summary>
+        <div class="ans">
+          <p><strong>Kafka লাগবে না। একটা সাধারণ Queue + Worker যথেষ্ট।</strong></p>
+          <ul>
+            <li>এখানে একটাই কাজ (ইমেইল পাঠানো), একজনই করবে — এটা task, broadcast event না।</li>
+            <li>রেজিস্ট্রেশন API শুধু ইউজার সেভ করে job queue-তে দেবে, সাথে সাথে উত্তর দেবে।</li>
+            <li>Worker ইমেইল পাঠাবে, fail হলে retry with backoff।</li>
+            <li>যদি ইতিমধ্যে Redis থাকে → BullMQ/Sidekiq/Celery। AWS-এ থাকলে → SQS।</li>
+            <li>Idempotency: <code class="inline">welcomeEmailSentAt</code> ফিল্ড চেক করুন, যাতে retry-তে দুইবার ইমেইল না যায়।</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="qa"><summary>কেস ৩: একটা ব্যাংকের মোবাইল অ্যাপে "টাকা পাঠান" ফিচার। আপনি কি transfer-টা Queue-তে দিয়ে "পরে প্রসেস হবে" বলবেন?</summary>
+        <div class="ans">
+          <p><strong>মূল ব্যালেন্স পরিবর্তন synchronous ও ACID transaction-এ হওয়া উচিত — Relational DB-তে।</strong></p>
+          <ul>
+            <li>ইউজারকে সঠিক উত্তর দিতে হবে: সফল নাকি ব্যর্থ (যেমন অপর্যাপ্ত ব্যালেন্স)। "হয়তো হবে" বলা যাবে না।</li>
+            <li>একই transaction-এ: প্রেরকের ব্যালেন্স কমানো + প্রাপকের বাড়ানো + লেজার এন্ট্রি। হয় সব, নয় কিছুই না।</li>
+            <li><strong>Idempotency key</strong> বাধ্যতামূলক — নেটওয়ার্ক ঝামেলায় অ্যাপ দুইবার রিকোয়েস্ট পাঠালেও যেন দুইবার টাকা না কাটে।</li>
+            <li><em>পরবর্তী</em> কাজগুলো async হতে পারে: SMS নোটিফিকেশন (Worker), fraud analysis আর রিপোর্টিং (Kafka event)।</li>
+            <li>অন্য ব্যাংকে transfer (যেখানে বাইরের সিস্টেম জড়িত) — সেখানে অবস্থা "pending" রেখে Saga / state machine ব্যবহার করা হয়।</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="qa"><summary>কেস ৪: একটা রাইড-শেয়ারিং অ্যাপে ৫০,০০০ ড্রাইভার প্রতি ৩ সেকেন্ডে লোকেশন পাঠায়। এই ডাটা ম্যাচিং, ভাড়া হিসাব, অ্যানালিটিক্স, আর fraud detection — সবার দরকার। ডিজাইন করুন।</summary>
+        <div class="ans">
+          <p><strong>এটা Kafka-র আদর্শ কেস।</strong></p>
+          <ul>
+            <li>৫০,০০০ ÷ ৩ ≈ সেকেন্ডে ~১৭,০০০ event — একটানা, বিশাল স্রোত।</li>
+            <li>একই ডাটা ৪+ আলাদা consumer-এর দরকার → fan-out, প্রতিটা আলাদা consumer group।</li>
+            <li>Partition key = <code class="inline">driverId</code>, যাতে একজন ড্রাইভারের লোকেশন ক্রমানুসারে থাকে।</li>
+            <li>ম্যাচিং সার্ভিস শুধু সর্বশেষ লোকেশন চায় → Kafka থেকে পড়ে <strong>Redis (GEO commands)</strong>-এ রাখে, "আমার ২ কিমির মধ্যে ড্রাইভার" দ্রুত খোঁজার জন্য।</li>
+            <li>অ্যানালিটিক্স পুরো ইতিহাস চায় → time-series DB বা data lake-এ লেখে।</li>
+            <li>Fraud সার্ভিস ধীর হলেও ম্যাচিং আটকায় না — এটাই decoupling-এর সুবিধা।</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="qa"><summary>কেস ৫: একটা কোম্পানি Monolith ভেঙে ১২টা Microservice বানিয়েছে। কিন্তু এখন যেকোনো ফিচার রিলিজে ৫-৬টা সার্ভিস একসাথে ডিপ্লয় করতে হয়, আর একটা ডাউন হলে সব ডাউন। কী ভুল হয়েছে?</summary>
+        <div class="ans">
+          <p><strong>এটা ক্লাসিক Distributed Monolith।</strong></p>
+          <ul>
+            <li>সীমানা টানা হয়েছে প্রযুক্তিগত স্তর (UI service, DB service) বা ভুল ডোমেইন ধরে, ব্যবসায়িক সক্ষমতা ধরে না।</li>
+            <li>সম্ভবত সার্ভিসগুলো একই ডাটাবেস শেয়ার করে — টেবিল বদলালে সবাই ভাঙে।</li>
+            <li>লম্বা synchronous call chain (A → B → C → D) — একটা ডাউন হলে পুরো চেইন fail।</li>
+            <li><strong>সমাধান:</strong> Domain-Driven Design দিয়ে সীমানা আবার ভাবুন; ঘন ঘন একসাথে বদলায় এমন সার্ভিস একত্র করুন; প্রতিটার নিজের ডাটা; যেখানে সম্ভব sync call-এর বদলে async event; timeout + circuit breaker।</li>
+            <li>কখনো কখনো সৎ উত্তর হলো: কিছু সার্ভিস আবার জোড়া লাগানো।</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="qa"><summary>কেস ৬: আপনার ই-কমার্স সাইটে প্রোডাক্টের দাম MongoDB-তে বদলানো হয়, কিন্তু সার্চ রেজাল্টে মাঝে মাঝে পুরনো দাম দেখায় — কখনো কখনো দিনের পর দিন। কারণ কী, সমাধান কী?</summary>
+        <div class="ans">
+          <p><strong>সম্ভবত Dual Write সমস্যা।</strong></p>
+          <ul>
+            <li>কোড MongoDB-তে লেখার পর Elasticsearch-এ লেখে। মাঝে ক্র্যাশ/timeout হলে দ্বিতীয়টা কখনো হয় না, আর কেউ টেরও পায় না।</li>
+            <li><strong>সমাধান ১ — CDC:</strong> MongoDB-র change stream (বা Debezium) থেকে পরিবর্তন Kafka-তে, সেখান থেকে একটা indexer consumer Elasticsearch আপডেট করে। কিছু fail হলে offset থেকে আবার চেষ্টা।</li>
+            <li><strong>সমাধান ২ — Outbox:</strong> মূল ডাটার সাথে একই transaction-এ একটা event রেকর্ড লেখা, পরে আলাদা প্রসেস সেটা পাঠায়।</li>
+            <li>নিরাপত্তা জাল: রাতে একটা reconciliation job যা দুই জায়গার ডাটা মিলিয়ে দেখে।</li>
+            <li>আর চেকআউটে দাম সবসময় Source of Truth থেকে নিন।</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="qa"><summary>কেস ৭: একটা স্কুলের রেজাল্ট পাবলিশিং ওয়েবসাইট। বছরে একদিন রেজাল্টের দিন ১০ লাখ ছাত্র একসাথে ঢোকে, বাকি দিন প্রায় কেউ না। কী করবেন?</summary>
+        <div class="ans">
+          <p><strong>এটা read-heavy, predictable spike — Kafka বা Microservice-এর কেস না।</strong></p>
+          <ul>
+            <li>রেজাল্ট একবার পাবলিশ হলে আর বদলায় না → আগে থেকে প্রতিটা রেজাল্ট cache-এ (Redis) বা static ফাইল হিসেবে CDN-এ রেখে দিন।</li>
+            <li>Docker + auto-scaling দিয়ে সেদিনের জন্য সার্ভার সংখ্যা বাড়ান, পরের দিন কমান।</li>
+            <li>Database-এ read replica; লেখার কোনো চাপ নেই।</li>
+            <li>Rate limiting আর waiting room — যাতে হঠাৎ ভিড়ে সিস্টেম না ভাঙে।</li>
+            <li>আগে load test করুন!</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="qa"><summary>কেস ৮: ফ্ল্যাশ সেলে ১০০টা মোবাইল মাত্র ৯৯ টাকায়। রাত ১২টায় ২ লাখ মানুষ একসাথে "কিনুন" চাপবে। ১০০-র বেশি যেন বিক্রি না হয় (overselling), আর সাইটও যেন না পড়ে। ডিজাইন করুন।</summary>
+        <div class="ans">
+          <p><strong>মূল কথা: ভিড়কে ডাটাবেসে পৌঁছানোর আগেই ছেঁকে ফেলা।</strong></p>
+          <ul>
+            <li><strong>CDN + static পেজ</strong>: সেলের পেজ আগে থেকে CDN-এ রাখুন, যাতে শুধু দেখতে আসা লাখো মানুষ সার্ভারে না আসে।</li>
+            <li><strong>Rate limit + bot ঠেকানো</strong>: প্রতি ইউজার একবার, CAPTCHA বা লগইন বাধ্যতামূলক।</li>
+            <li><strong>Redis-এ atomic স্টক কাউন্টার</strong>: <code class="inline">DECR flash:stock</code>। ফল ০-এর নিচে গেলে সাথে সাথে "শেষ হয়ে গেছে"। Redis একটা একটা করে command চালায়, তাই দুইজন একই শেষ পিস পাবে না। ২ লাখের মধ্যে মাত্র ১০০ জন পরের ধাপে যায়।</li>
+            <li><strong>Queue</strong>: সেই ১০০ জনের অর্ডার queue-তে যায়, worker ধীরে-সুস্থে PostgreSQL-এ লেখে আর পেমেন্ট নেয়।</li>
+            <li><strong>Reservation timeout</strong>: ১০ মিনিটে পেমেন্ট না করলে স্টক ফেরত (<code class="inline">INCR</code>), পরের জন সুযোগ পায়।</li>
+            <li>চূড়ান্ত নিরাপত্তা হিসেবে DB-তে <code class="inline">CHECK (stock &gt;= 0)</code> constraint।</li>
+            <li>আর আগে load test করে দেখুন!</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="qa"><summary>কেস ৯: ঈদের শুভেচ্ছা হিসেবে ১ কোটি কাস্টমারকে SMS পাঠাতে হবে। SMS প্রোভাইডার সেকেন্ডে সর্বোচ্চ ৫০০টা নেয়। কীভাবে করবেন?</summary>
+        <div class="ans">
+          <p><strong>Queue + Worker + নিজের দিক থেকে rate limit।</strong></p>
+          <ul>
+            <li>আগে হিসাব: ১ কোটি ÷ ৫০০ = ২০,০০০ সেকেন্ড ≈ <strong>৫.৫ ঘণ্টা</strong>। তাই ক্যাম্পেইন আগের রাত থেকে শুরু করতে হবে। ইন্টারভিউতে এই হিসাবটা বলা খুব গুরুত্বপূর্ণ।</li>
+            <li>"১ কোটি SMS" একটা job না। কাস্টমার লিস্ট ১,০০০-এর ব্যাচে ভাগ করে ১০,০০০টা job queue-তে দিন।</li>
+            <li>Worker-রা একটা শেয়ার্ড rate limiter (Redis token bucket) মেনে চলবে, যাতে সব worker মিলে ৫০০/সেকেন্ড ছাড়িয়ে না যায়। নাহলে প্রোভাইডার block করবে।</li>
+            <li>প্রতিটা SMS-এর অবস্থা (pending/sent/failed) সংরক্ষণ করুন। Worker ক্র্যাশ করলে যেখানে ছিলো সেখান থেকে শুরু হবে, কেউ দুইবার পাবে না (idempotency)।</li>
+            <li>Fail হলে retry with backoff, বারবার fail হলে DLQ। লেনদেনের OTP SMS আলাদা high-priority queue-তে রাখুন, যাতে ক্যাম্পেইনের ভিড়ে OTP আটকে না যায়।</li>
+            <li>Kafka লাগবে? না। এটা task-এর কাজ, broadcast event না।</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="qa"><summary>কেস ১০: বস বললেন, "সাইট ধীর হয়ে গেছে, ঠিক করো।" আপনার হাতে Kafka, Redis, Kubernetes সব আছে। প্রথমে কী করবেন?</summary>
+        <div class="ans">
+          <p><strong>কোনো টুল না। প্রথমে মাপুন।</strong></p>
+          <ul>
+            <li>"ধীর" মানে কী? কোন পেজ, কোন ইউজার, কখন থেকে? p50 নাকি p99? Metrics ড্যাশবোর্ড দেখুন।</li>
+            <li>সম্প্রতি কোনো deploy, কনফিগ পরিবর্তন বা ট্রাফিক স্পাইক হয়েছে? বেশিরভাগ সমস্যা নতুন পরিবর্তন থেকে আসে।</li>
+            <li>একটা ধীর রিকোয়েস্টের trace দেখুন। সময় কোথায় যাচ্ছে: DB query, বাইরের API, নাকি CPU?</li>
+            <li>Saturation দেখুন: DB connection pool, CPU, memory, consumer lag।</li>
+            <li>তারপর লক্ষ্যভিত্তিক সমাধান: ধীর query হলে index, বাইরের API হলে timeout/cache/async।</li>
+            <li>শিক্ষা: <em>Observability ছাড়া System Design শুধু অনুমান।</em></li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="qa"><summary>কেস ১১: একটা টিকিট বুকিং সাইটে (বাস/লঞ্চ) একই সিট দুইজনের নামে বুক হয়ে যাচ্ছে। কেন, আর কীভাবে ঠিক করবেন?</summary>
+        <div class="ans">
+          <p><strong>এটা ক্লাসিক race condition (OS অংশ দেখুন)।</strong></p>
+          <ul>
+            <li>কোড সম্ভবত আগে পড়ে "সিট খালি?" তারপর আলাদা query-তে লেখে। দুই রিকোয়েস্ট মাঝখানে একসাথে ঢুকে পড়ে।</li>
+            <li><strong>সবচেয়ে সহজ:</strong> ডাটাবেসে <code class="inline">UNIQUE (trip_id, seat_no)</code> constraint। দ্বিতীয় জনের INSERT নিজেই fail করবে, কোড শুধু সেই error ধরে "সিট আর খালি নেই" বলবে।</li>
+            <li>অথবা atomic update: <code class="inline">UPDATE seats SET user_id=? WHERE id=? AND user_id IS NULL</code>, ০ row হলে ব্যর্থ।</li>
+            <li>পেমেন্টের সময় সিট আটকে রাখতে: <code class="inline">held_until</code> সময়সহ hold, বা Redis-এ <code class="inline">SET seat:… NX EX 600</code>। সময় পেরোলে নিজে থেকেই মুক্ত।</li>
+            <li>Lock-এর ভরসায় শুধু অ্যাপ সার্ভারের মেমোরি না। একাধিক সার্ভার থাকলে সেটা কাজ করে না।</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="qa"><summary>কেস ১২: একটা ফুড ডেলিভারি অ্যাপে "ডেলিভারিতে কত মিনিট লাগবে" অনুমান (ETA) দেখাতে হবে। ML দিয়ে ডিজাইন করুন।</summary>
+        <div class="ans">
+          <p><strong>Regression সমস্যা, online prediction, কঠোর latency।</strong></p>
+          <ul>
+            <li><strong>Baseline</strong>: রেস্টুরেন্টের গড় রান্নার সময় + দূরত্ব ÷ গড় গতি। ML-কে এটাকে হারাতে হবে।</li>
+            <li><strong>Feature</strong>: রেস্টুরেন্টের এখনকার অর্ডারের চাপ (streaming, Redis), সময় ও দিন, আবহাওয়া (বৃষ্টি!), রুটের দূরত্ব, কাছের রাইডার সংখ্যা, এলাকার ঐতিহাসিক জ্যাম (batch)।</li>
+            <li><strong>লেবেল</strong>: আসল ডেলিভারি সময়, যা প্রতিটা অর্ডার শেষে Kafka-তে আসে। লেবেল দ্রুত আসে, তাই ঘন ঘন retraining সম্ভব।</li>
+            <li><strong>মডেল</strong>: gradient boosting দিয়ে শুরু। CPU-তে কয়েক ms-এ চলে।</li>
+            <li><strong>মাপকাঠি</strong>: গড় ভুল (MAE) ছাড়াও "কতবার ১০ মিনিটের বেশি দেরি" — কাস্টমার কম সময়ের প্রতিশ্রুতি ভাঙাকে বেশি অপছন্দ করেন। তাই কিছুটা রক্ষণশীল অনুমান ভালো।</li>
+            <li><strong>Fallback</strong>: মডেল সার্ভিস ডাউন হলে baseline সূত্র। ঈদ বা হরতালের মতো অস্বাভাবিক দিনে drift alert।</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="qa"><summary>কেস ১৩: Redis, RabbitMQ, Kafka — তিনটাই আছে। নিচের প্রতিটার জন্য কোনটা বাছবেন? (ক) পাসওয়ার্ড রিসেট ইমেইল, (খ) প্রতিটা ক্লিক অ্যানালিটিক্স আর ML-এর জন্য, (গ) অর্ডার ভেদে আলাদা গুদামে কাজ পাঠানো, (ঘ) লাইভ "৫ জন এখন এটা দেখছে"</summary>
+        <div class="ans">
+          <ul>
+            <li><strong>(ক) Redis queue (BullMQ)</strong>: সাধারণ একটা background job, retry লাগবে, routing লাগবে না।</li>
+            <li><strong>(খ) Kafka</strong>: বিশাল স্রোত, অনেক consumer (analytics, ML feature, recommendation), replay লাগতে পারে।</li>
+            <li><strong>(গ) RabbitMQ</strong>: topic exchange দিয়ে <code class="inline">order.dhaka.*</code>, <code class="inline">order.ctg.*</code> routing, প্রতিটা কাজ একজন worker নির্ভরযোগ্যভাবে ack সহ করবে।</li>
+            <li><strong>(ঘ) Redis</strong>: TTL সহ কাউন্টার বা sorted set, আর লাইভ আপডেটে Redis Pub/Sub + WebSocket। হারালে ক্ষতি নেই।</li>
+          </ul>
+        </div>
+      </details>
+    </section>

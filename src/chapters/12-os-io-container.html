@@ -1,0 +1,74 @@
+<section class="chapter" id="os-io">
+      <div class="ch-num">অধ্যায় ১২</div>
+      <h2>CPU Scheduling, I/O ও Container-এর ভেতরে Linux</h2>
+
+      <div class="story">
+        <p>তিনটা প্রশ্ন নিয়ে সুমি টিমের সাথে বসলো:</p>
+        <ol>
+          <li>Kafka ডিস্কে লেখে, তবুও সেকেন্ডে লাখো মেসেজ কীভাবে? ডিস্ক তো ধীর!</li>
+          <li>একটা Nginx সার্ভার কীভাবে একসাথে ১০,০০০ connection ধরে রাখে, অথচ ১০,০০০ thread নেই?</li>
+          <li>Docker container যদি Virtual Machine না হয়, তাহলে আসলে কী?</li>
+        </ol>
+        <p>"তিনটার উত্তরই OS-এর ভেতরে," সুমি বললো।</p>
+      </div>
+
+      <h3>১. CPU Scheduling: সিরিয়ালের ডাক্তার</h3>
+      <div class="callout analogy">
+        <span class="ttl">🩺 উপমা: সরকারি হাসপাতালের ডাক্তার</span>
+        <p>একজন ডাক্তার (CPU core), লাইনে অনেক রোগী (process/thread)। কাকে আগে দেখবেন?</p>
+        <ul>
+          <li><strong>FCFS</strong> (আগে এলে আগে): সহজ, কিন্তু একজন জটিল রোগী এক ঘণ্টা নিলে বাকিরা বসে থাকে।</li>
+          <li><strong>Round Robin</strong>: সবাইকে ৫ মিনিট করে, তারপর পরের জন। কেউ বেশিক্ষণ আটকে থাকে না। (একে বলে <em>time slice</em>)</li>
+          <li><strong>Priority</strong>: ইমার্জেন্সি রোগী আগে। কিন্তু সাধারণ রোগী যেন চিরকাল বসে না থাকে (starvation)।</li>
+        </ul>
+        <p>Linux-এর scheduler (CFS/EEVDF) মূলত সবাইকে "ন্যায্য" ভাগ দেয়। আর <code class="inline">nice</code> দিয়ে আপনি গুরুত্ব কমবেশি করতে পারেন, যেমন ব্যাকআপ জবকে কম গুরুত্ব দেওয়া।</p>
+      </div>
+      <p><strong>System Design-এ মানে:</strong> Container-এর CPU limit আসলে scheduler-এর একটা কোটা (cgroup CPU quota)। Limit খুব কম দিলে আপনার অ্যাপ প্রতি ১০০ms-এর মধ্যে নিজের ভাগ শেষ করে বাকি সময় বসে থাকে (<strong>CPU throttling</strong>)। ফলে p99 latency হঠাৎ লাফিয়ে বাড়ে, যদিও গড় CPU ব্যবহার কম দেখায়।</p>
+
+      <h3>২. I/O: Blocking, Non-blocking আর epoll</h3>
+      <div class="table-wrap"><table>
+        <tr><th>মডেল</th><th>উপমা</th><th>ফল</th></tr>
+        <tr><td><strong>Blocking I/O</strong>, connection প্রতি একটা thread</td><td>প্রতিটা টেবিলে একজন করে ওয়েটার দাঁড়িয়ে আছে, খাবার আসা পর্যন্ত</td><td>১০,০০০ connection = ১০,০০০ thread, অনেক memory, অনেক context switch</td></tr>
+        <tr><td><strong>Non-blocking + epoll</strong> (event-driven)</td><td>একজন ওয়েটার, সব টেবিলে একটা করে কলিং বেল। যার বেল বাজে, তার কাছে যায়</td><td>অল্প কয়েকটা thread দিয়ে হাজারো connection। Nginx, Node.js, Redis, Go runtime এভাবেই চলে</td></tr>
+      </table></div>
+      <p>Linux-এর <code class="inline">epoll</code> (macOS-এ <code class="inline">kqueue</code>, Windows-এ IOCP) OS-কে বলে, "এই ১০,০০০ socket-এর মধ্যে কোনটায় ডাটা এলে আমাকে জানাও।" সার্ভার তখন শুধু প্রস্তুতগুলোর কাজ করে। এটাই সেই বিখ্যাত <strong>C10K সমস্যার</strong> সমাধান।</p>
+
+      <h3>৩. Kafka কেন ডিস্কে লিখেও এত দ্রুত?</h3>
+      <ul>
+        <li><strong>Sequential write</strong>: Kafka শুধু ফাইলের শেষে যোগ করে (append-only log)। ডিস্কে এলোমেলো জায়গায় লেখার চেয়ে ক্রমানুসারে লেখা বহুগুণ দ্রুত, HDD-তেও।</li>
+        <li><strong>Page cache</strong>: Linux অব্যবহৃত RAM-কে ডিস্কের cache হিসেবে ব্যবহার করে। Kafka সদ্য লেখা ডাটা পড়লে সেটা আসলে RAM থেকেই আসে।</li>
+        <li><strong>Zero-copy</strong> (<code class="inline">sendfile</code>): ডাটা ডিস্ক cache থেকে সরাসরি network-এ যায়, অ্যাপের memory-তে কপি না হয়ে।</li>
+        <li><strong>Batching</strong>: একটা একটা না, অনেক মেসেজ একসাথে।</li>
+      </ul>
+      <div class="callout problem">
+        <span class="ttl">⚠️ fsync: "লিখেছি" মানেই ডিস্কে আছে না</span>
+        <p><code class="inline">write()</code> করলে ডাটা প্রথমে যায় OS-এর page cache-এ (RAM)। বিদ্যুৎ চলে গেলে হারাতে পারে। সত্যিই ডিস্কে নিশ্চিত করতে <code class="inline">fsync()</code> লাগে, যেটা ধীর। তাই ডাটাবেস (PostgreSQL WAL), Redis AOF, Kafka-র সেটিংসে আপনি বেছে নেন: <strong>প্রতিটা লেখায় fsync (নিরাপদ, ধীর)</strong> নাকি <strong>প্রতি সেকেন্ডে একবার (দ্রুত, সামান্য ঝুঁকি)</strong>। Kafka মূলত replication-এর উপর ভরসা করে: তিনটা মেশিনের RAM-এ থাকলে একসাথে তিনটার বিদ্যুৎ যাওয়ার সম্ভাবনা কম।</p>
+      </div>
+
+      <h3>৪. Container আসলে কী? Linux-এর তিনটা কৌশল</h3>
+      <div class="callout analogy">
+        <span class="ttl">🏢 উপমা: একই ভবনের আলাদা ফ্ল্যাট</span>
+        <p>Virtual Machine হলো আলাদা আলাদা বাড়ি, প্রতিটার নিজস্ব ভিত্তি, পানির লাইন, বিদ্যুৎ (নিজস্ব OS kernel)। Container হলো একই ভবনের ফ্ল্যাট: ভিত্তি আর লিফট এক (একই kernel), কিন্তু প্রতিটা ফ্ল্যাটের নিজস্ব দরজা, নিজস্ব মিটার, আর একে অপরের ঘরে কী আছে দেখা যায় না।</p>
+      </div>
+      <div class="table-wrap"><table>
+        <tr><th>Linux ফিচার</th><th>কী করে</th><th>ফ্ল্যাটের উপমা</th></tr>
+        <tr><td><strong>Namespaces</strong></td><td>Container-কে নিজস্ব process তালিকা (PID), network, hostname, ফাইল সিস্টেম mount দেখায়</td><td>দেয়াল আর দরজা, পাশের ফ্ল্যাট দেখা যায় না</td></tr>
+        <tr><td><strong>cgroups</strong></td><td>CPU, memory, I/O-এর সীমা বেঁধে দেয়, মাপে</td><td>প্রতিটা ফ্ল্যাটের আলাদা বিদ্যুৎ মিটার আর সার্কিট ব্রেকার</td></tr>
+        <tr><td><strong>Union filesystem</strong> (OverlayFS)</td><td>Image-এর read-only স্তরগুলোর উপর একটা লেখার স্তর</td><td>একই নকশার ফ্ল্যাট, শুধু নিজের আসবাব আলাদা</td></tr>
+      </table></div>
+      <p>তাই container আসলে <strong>হোস্টের উপর চলা একটা সাধারণ Linux process</strong>, শুধু চোখে পর্দা আর হাতে মিটার লাগানো। এজন্যই সেকেন্ডে চালু হয়, আর এজন্যই memory limit পেরোলে আগের অধ্যায়ের OOM Killer এসে মেরে ফেলে। আর একই কারণে container-এর নিরাপত্তা VM-এর মতো শক্ত না: kernel-এ বাগ থাকলে সব container ঝুঁকিতে। (Windows/macOS-এ Docker আসলে ভেতরে একটা ছোট Linux VM চালায়।)</p>
+
+      <div class="callout solution">
+        <span class="ttl">✅ OS অংশের সারাংশ: কোন OS ধারণা কোন সিস্টেম সমস্যার সমাধান</span>
+        <ul>
+          <li>অ্যাপ একটা core-এই আটকে আছে → <strong>process/thread, CPU-bound বনাম I/O-bound</strong></li>
+          <li>স্টক ভুল, টাকা দুইবার কাটা → <strong>race condition, atomic operation, lock</strong></li>
+          <li>জব চিরকাল আটকে → <strong>deadlock, lock ordering, timeout</strong></li>
+          <li>Container হঠাৎ মরে (137) → <strong>memory leak, OOM killer, cgroup limit</strong></li>
+          <li>p99 latency লাফায়, CPU কম দেখায় → <strong>CPU throttling</strong></li>
+          <li>হাজারো connection অল্প resource-এ → <strong>epoll, event loop</strong></li>
+          <li>ডিস্ক-ভিত্তিক সিস্টেম দ্রুত → <strong>sequential I/O, page cache, zero-copy</strong></li>
+          <li>ক্র্যাশে ডাটা হারানো → <strong>fsync, WAL</strong></li>
+        </ul>
+      </div>
+    </section>

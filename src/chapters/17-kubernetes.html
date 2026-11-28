@@ -1,0 +1,84 @@
+<section class="chapter" id="kubernetes">
+      <div class="ch-num">অধ্যায় ১৭</div>
+      <h2>Kubernetes: গার্মেন্টস ফ্লোরের সুপারভাইজার</h2>
+
+      <div class="story">
+        <p>হাটবাজারে এখন ৪০টা সার্ভিস, প্রতিটার ৩-২০টা container, চলছে ৩০টা সার্ভারে। কোন container কোন সার্ভারে, সেটা লেখা থাকে একটা Excel শিটে।</p>
+        <p>রাত ৩টায় একটা সার্ভার মরে গেলো। তার ভেতরের ১৮টা container আর ফিরলো না। অন-কল ইঞ্জিনিয়ার সুমি ঘুম ভেঙে হাতে হাতে অন্য সার্ভারে <code class="inline">docker run</code> চালাচ্ছে, আর Excel আপডেট করছে। সকালে সে বললো, <em>"এটা কম্পিউটারের কাজ, মানুষের না।"</em></p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">🧵 উপমা: গার্মেন্টস ফ্যাক্টরির ফ্লোর ম্যানেজার</span>
+        <p>মালিক ফ্লোর ম্যানেজারকে বলে দেন: <em>"লাইন ৩-এ সবসময় ৫০ জন অপারেটর থাকবে।"</em> কে কোন মেশিনে বসবে, কেউ অসুস্থ হলে কে আসবে, অর্ডার বাড়লে আরো লোক আনা, এসব ম্যানেজার নিজেই দেখেন। মালিক শুধু <strong>কী চাই</strong> বলেন, <strong>কীভাবে</strong> সেটা ম্যানেজারের কাজ।</p>
+        <p>Docker হলো অপারেটর (container), আর <strong>Kubernetes</strong> হলো ফ্লোর ম্যানেজার। আপনি লিখে দেন "Order সার্ভিসের ৫টা কপি চলবে", Kubernetes সারাক্ষণ বাস্তবতা মিলিয়ে দেখে, আর না মিললে নিজেই ঠিক করে। একে বলে <strong>Desired State</strong> বা Declarative পদ্ধতি।</p>
+      </div>
+
+      <h3>মূল ধারণাগুলো</h3>
+      <div class="table-wrap"><table>
+        <tr><th>Kubernetes শব্দ</th><th>সহজ মানে</th></tr>
+        <tr><td><strong>Cluster / Node</strong></td><td>সার্ভারগুলোর দল / একটা সার্ভার</td></tr>
+        <tr><td><strong>Pod</strong></td><td>সবচেয়ে ছোট একক, এক বা একাধিক container একসাথে</td></tr>
+        <tr><td><strong>Deployment</strong></td><td>"এই image-এর ৫টা Pod চালু রাখো"। নতুন ভার্সন এলে ধীরে ধীরে বদলায় (rolling update)</td></tr>
+        <tr><td><strong>Service</strong></td><td>Pod-গুলোর স্থায়ী ঠিকানা + ভেতরের load balancer। Pod মরে-জন্মায়, ঠিকানা বদলায় না</td></tr>
+        <tr><td><strong>Ingress</strong></td><td>বাইরের দুনিয়া থেকে ভেতরে ঢোকার দরজা (L7 routing, HTTPS)</td></tr>
+        <tr><td><strong>HPA</strong></td><td>Horizontal Pod Autoscaler: CPU বাড়লে Pod বাড়ায়, কমলে কমায়</td></tr>
+        <tr><td><strong>ConfigMap / Secret</strong></td><td>কনফিগ আর পাসওয়ার্ড, image-এর বাইরে রাখা</td></tr>
+        <tr><td><strong>Liveness / Readiness Probe</strong></td><td>"বেঁচে আছো?" / "কাজ নিতে প্রস্তুত?" স্বাস্থ্য পরীক্ষা</td></tr>
+      </table></div>
+
+      <div class="code"><div class="code-head"><span>order-deployment.yaml</span><button class="copy">কপি</button></div><pre>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-service
+spec:
+  replicas: 5                          <span class="c-c"># সবসময় ৫টা কপি চাই</span>
+  selector:
+    matchLabels: { app: order }
+  template:
+    metadata:
+      labels: { app: order }
+    spec:
+      containers:
+        - name: order
+          image: hatbazar/order:2.4.1
+          ports: [{ containerPort: 3000 }]
+          resources:
+            requests: { cpu: "250m", memory: "256Mi" }
+            limits:   { cpu: "1",    memory: "512Mi" }
+          readinessProbe:              <span class="c-c"># প্রস্তুত না হলে ট্রাফিক পাবে না</span>
+            httpGet: { path: /health/ready, port: 3000 }
+          livenessProbe:               <span class="c-c"># আটকে গেলে রিস্টার্ট</span>
+            httpGet: { path: /health/live, port: 3000 }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: order-hpa
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: order-service }
+  minReplicas: 5
+  maxReplicas: 50                      <span class="c-c"># ঈদের দিন ৫০ পর্যন্ত</span>
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }</pre></div>
+
+      <div class="split">
+        <div class="yes">
+          <h4>✅ কখন Kubernetes</h4>
+          <ul>
+            <li>অনেক সার্ভিস, অনেক container, অনেক সার্ভার</li>
+            <li>Auto-scaling, self-healing, zero-downtime deploy দরকার</li>
+            <li>প্ল্যাটফর্ম/DevOps টিম আছে বা managed K8s (EKS, GKE, AKS) ব্যবহার করবেন</li>
+            <li>বিভিন্ন ক্লাউডে একই ভাবে চালাতে চান</li>
+          </ul>
+        </div>
+        <div class="no">
+          <h4>❌ কখন Kubernetes না</h4>
+          <ul>
+            <li>২-৫টা সার্ভিস, ছোট টিম: docker compose, AWS ECS, Google Cloud Run, Render, Fly.io অনেক সহজ</li>
+            <li>কেউ K8s চালাতে জানে না। এর শেখার খরচ অনেক বেশি</li>
+            <li>শুধু "সবাই ব্যবহার করে" বলে</li>
+          </ul>
+        </div>
+      </div>
+    </section>

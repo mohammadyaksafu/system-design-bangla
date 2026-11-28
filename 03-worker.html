@@ -5,23 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b7a5c">
 <title>Worker: রান্নাঘরের বাবুর্চি | System Design গল্পে গল্পে</title>
-<meta name="description" content="হাটবাজার এখন দিনে ২,০০০ অর্ডার পায়। কিন্তু কাস্টমাররা অভিযোগ করছে — 'অর্ডার বাটনে চাপ দিলে ৮-১০ সেকেন্ড ঘুরতেই থাকে!'">
+<meta name="description" content="হাটবাজার এখন দিনে ২,০০০ অর্ডার পায়। কিন্তু কাস্টমাররা অভিযোগ করছে — &quot;অর্ডার বাটনে চাপ দিলে ৮-১০ সেকেন্ড ঘুরতেই থাকে!&quot;">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=4">
 <script>
   // থিম আর লেখার আকার আগেই সেট করি যেন পেজ লোডে ঝাঁকুনি না হয়
   (function () {
-    var d = document.documentElement;
-    var t = localStorage.getItem("theme") ||
-      (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    var d = document.documentElement, t = null, f = null;
+    try { t = localStorage.getItem("theme"); f = localStorage.getItem("fs"); } catch (e) {}
+    if (!t) t = (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
     d.setAttribute("data-theme", t);
-    d.setAttribute("data-fs", localStorage.getItem("fs") || "md");
+    d.setAttribute("data-fs", f || "md");
   })();
 </script>
 </head>
-<body>
+<body data-page="03-worker.html">
 <div id="progress"></div>
 <!-- সব ডায়াগ্রামের জন্য শেয়ার্ড arrow marker -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -34,19 +34,68 @@
     </marker>
   </defs>
 </svg>
+<input type="checkbox" id="navToggle" class="nav-toggle" aria-hidden="true" tabindex="-1">
 <header class="topbar">
-  <button class="icon-btn" id="menuBtn" aria-label="সূচিপত্র খুলুন">☰</button>
+  <label for="navToggle" class="icon-btn menu-btn" id="menuBtn" role="button" tabindex="0" aria-label="সূচিপত্র খুলুন">☰</label>
   <a class="brand" href="index.html">System Design <span>গল্পে গল্পে</span></a>
   <div class="top-actions">
-    <button class="icon-btn" id="fontBtn" aria-label="লেখার আকার বদলান">অ<small>±</small></button>
-    <button class="icon-btn" id="themeBtn" aria-label="থিম বদলান">🌓</button>
+    <button class="icon-btn" id="fontBtn" type="button" aria-label="লেখার আকার বদলান">অ<small>±</small></button>
+    <button class="icon-btn" id="themeBtn" type="button" aria-label="থিম বদলান">🌓</button>
   </div>
 </header>
-<nav class="drawer" id="drawer" aria-label="সূচিপত্র"></nav>
-<div class="scrim" id="scrim"></div>
-<main class="page">
-    <section class="chapter" id="worker">
-      <div class="ch-num">অধ্যায় ৩</div>
+<nav class="drawer" id="drawer" aria-label="সূচিপত্র">
+  <div class="drawer-head"><b>📚 সূচিপত্র</b><label for="navToggle" class="icon-btn" aria-label="বন্ধ করুন">✕</label></div>
+  <ol><li><a class="home-link" href="index.html"><span class="n">🏠</span><span>হোম</span></a></li></ol>
+  <div class="part">পর্ব ১: ভিত্তি</div>
+  <ol>
+    <li><a href="00-intro.html" data-f="00-intro.html"><span class="n">০</span><span>কেন Case-based চিন্তা?</span></a></li>
+    <li><a href="01-monolith.html" data-f="01-monolith.html"><span class="n">১</span><span>শুরু: একটা সার্ভার, একটা স্বপ্ন</span></a></li>
+    <li><a href="02-docker.html" data-f="02-docker.html"><span class="n">২</span><span>Docker: &quot;আমার মেশিনে তো চলে!&quot;</span></a></li>
+    <li><a href="03-worker.html" data-f="03-worker.html" class="current" aria-current="page"><span class="n">৩</span><span>Worker: রান্নাঘরের বাবুর্চি</span></a></li>
+    <li><a href="04-microservice.html" data-f="04-microservice.html"><span class="n">৪</span><span>Microservice: ঈদের সেলে ধস</span></a></li>
+    <li><a href="05-database.html" data-f="05-database.html"><span class="n">৫</span><span>Multiple Database: সবার আলমারি এক না</span></a></li>
+    <li><a href="06-kafka.html" data-f="06-kafka.html"><span class="n">৬</span><span>Kafka: শহরের ডাকঘর</span></a></li>
+    <li><a href="07-redis.html" data-f="07-redis.html"><span class="n">৭</span><span>Redis: সুইস আর্মি নাইফ</span></a></li>
+    <li><a href="08-rabbitmq.html" data-f="08-rabbitmq.html"><span class="n">৮</span><span>RabbitMQ: জিপিও-র চিঠি বাছাই ঘর</span></a></li>
+  </ol>
+  <div class="part">পর্ব ২: Operating System — ভেতরের কলকব্জা</div>
+  <ol>
+    <li><a href="09-os-process-thread.html" data-f="09-os-process-thread.html"><span class="n">৯</span><span>Process, Thread ও Event Loop</span></a></li>
+    <li><a href="10-os-concurrency.html" data-f="10-os-concurrency.html"><span class="n">১০</span><span>Race Condition, Lock ও Deadlock</span></a></li>
+    <li><a href="11-os-memory.html" data-f="11-os-memory.html"><span class="n">১১</span><span>Memory, Memory Leak ও OOM Killer</span></a></li>
+    <li><a href="12-os-io-container.html" data-f="12-os-io-container.html"><span class="n">১২</span><span>Scheduling, I/O ও Container-এর ভেতর</span></a></li>
+  </ol>
+  <div class="part">পর্ব ৩: স্কেল ও টিকে থাকা</div>
+  <ol>
+    <li><a href="13-load-balancer.html" data-f="13-load-balancer.html"><span class="n">১৩</span><span>Load Balancer: ব্যাংকের টোকেন মেশিন</span></a></li>
+    <li><a href="14-caching.html" data-f="14-caching.html"><span class="n">১৪</span><span>Caching ও CDN: রান্নাঘরের ফ্রিজ</span></a></li>
+    <li><a href="15-replication-sharding.html" data-f="15-replication-sharding.html"><span class="n">১৫</span><span>Replication ও Sharding</span></a></li>
+    <li><a href="16-resilience.html" data-f="16-resilience.html"><span class="n">১৬</span><span>Rate Limit ও Circuit Breaker</span></a></li>
+    <li><a href="17-kubernetes.html" data-f="17-kubernetes.html"><span class="n">১৭</span><span>Kubernetes: ফ্লোর ম্যানেজার</span></a></li>
+    <li><a href="18-observability.html" data-f="18-observability.html"><span class="n">১৮</span><span>Observability: ডাক্তারি পরীক্ষা</span></a></li>
+    <li><a href="19-cap.html" data-f="19-cap.html"><span class="n">১৯</span><span>CAP Theorem: শেষ জামদানিটা কার?</span></a></li>
+  </ol>
+  <div class="part">পর্ব ৪: Machine Learning System Design</div>
+  <ol>
+    <li><a href="20-ml-basics.html" data-f="20-ml-basics.html"><span class="n">২০</span><span>ML System কেন আলাদা</span></a></li>
+    <li><a href="21-ml-recommendation.html" data-f="21-ml-recommendation.html"><span class="n">২১</span><span>ডিজাইন: Recommendation সিস্টেম</span></a></li>
+    <li><a href="22-ml-fraud-detection.html" data-f="22-ml-fraud-detection.html"><span class="n">২২</span><span>ডিজাইন: রিয়েল-টাইম Fraud Detection</span></a></li>
+    <li><a href="23-mlops.html" data-f="23-mlops.html"><span class="n">২৩</span><span>MLOps: Drift ও A/B Test</span></a></li>
+    <li><a href="24-llm-rag-chatbot.html" data-f="24-llm-rag-chatbot.html"><span class="n">২৪</span><span>ডিজাইন: বাংলা সাপোর্ট চ্যাটবট (RAG)</span></a></li>
+  </ol>
+  <div class="part">পর্ব ৫: অনুশীলন</div>
+  <ol>
+    <li><a href="25-together.html" data-f="25-together.html"><span class="n">২৫</span><span>সব মিলিয়ে: একটা অর্ডারের যাত্রা</span></a></li>
+    <li><a href="26-decision.html" data-f="26-decision.html"><span class="n">২৬</span><span>কখন কী: Decision Guide</span></a></li>
+    <li><a href="27-cases.html" data-f="27-cases.html"><span class="n">২৭</span><span>Case Study প্রশ্ন ও উত্তর</span></a></li>
+    <li><a href="28-mistakes.html" data-f="28-mistakes.html"><span class="n">২৮</span><span>সাধারণ ভুলগুলো</span></a></li>
+    <li><a href="29-glossary.html" data-f="29-glossary.html"><span class="n">২৯</span><span>শব্দকোষ</span></a></li>
+  </ol>
+</nav>
+<label for="navToggle" class="scrim" aria-hidden="true"></label>
+<main class="page" data-chapter="৩" data-title="Worker: রান্নাঘরের বাবুর্চি">
+<section class="chapter" id="worker">
+      <div class="ch-num">পর্ব ১ · অধ্যায় ৩</div>
       <h2>Worker: রান্নাঘরের বাবুর্চি</h2>
 
       <div class="story">
@@ -162,13 +211,20 @@ app.post(<span class="c-s">"/orders"</span>, <span class="c-k">async</span> (req
         <p>Worker বসানোর পর অর্ডার API এখন ২০০ms-এ উত্তর দেয়। SMS গেটওয়ে ডাউন থাকলেও অর্ডার হয়, SMS পরে চলে যায়। ঈদের আগের রাতে ভিড় বাড়লে রহিম শুধু <code class="inline">docker compose up --scale worker=6</code> চালায়। Docker আর Worker একসাথে কাজ করছে!</p>
       </div>
     </section>
-    <nav class="pager" id="pager" aria-label="আগের ও পরের অধ্যায়"></nav>
+<nav class="pager" aria-label="আগের ও পরের অধ্যায়"><a class="prev" href="02-docker.html"><small>← আগের</small><b>Docker: &quot;আমার মেশিনে তো চলে!&quot;</b></a><a class="next" href="04-microservice.html"><small>পরের অধ্যায় →</small><b>Microservice: ঈদের সেলে ধস</b></a></nav>
 </main>
 <footer class="page-footer">
   <p>বিনামূল্যে শেখার জন্য। ভুল পেলে বা নতুন কেস যোগ করতে চাইলে <a href="https://github.com/mohammadyaksafu/system-design-bangla" target="_blank" rel="noopener">GitHub</a>-এ Issue/PR দিন। 🇧🇩</p>
   <p>"সমস্যা আগে, টুল পরে।"</p>
 </footer>
-<nav class="bottombar" id="bottombar" aria-label="অধ্যায় নেভিগেশন"></nav>
-<script src="script.js"></script>
+<nav class="bottombar" id="bottombar" aria-label="অধ্যায় নেভিগেশন">
+  <div class="bb-inner">
+    <a class="prev" href="02-docker.html" title="Docker: &quot;আমার মেশিনে তো চলে!&quot;"><b>‹</b><span>আগের</span></a>
+    <label for="navToggle" class="mid mid-toggle" role="button" tabindex="0">☰ ৩ / ২৯</label>
+    <span class="mid mid-pos">অধ্যায় ৩ / ২৯</span>
+    <a class="next" href="04-microservice.html" title="Microservice: ঈদের সেলে ধস"><span>পরের</span><b>›</b></a>
+  </div>
+</nav>
+<script src="script.js?v=4"></script>
 </body>
 </html>

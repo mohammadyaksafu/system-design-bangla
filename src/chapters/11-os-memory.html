@@ -1,0 +1,71 @@
+<section class="chapter" id="os-memory">
+      <div class="ch-num">অধ্যায় ১১</div>
+      <h2>Memory: পড়ার টেবিল, বইয়ের তাক আর OOM Killer</h2>
+
+      <div class="story">
+        <p>ছবি resize করার worker container প্রতি কয়েক ঘণ্টা পরপর হঠাৎ মরে যায়। লগে কোনো error নেই। Kubernetes-এ শুধু লেখা: <code class="inline">OOMKilled</code>, exit code <code class="inline">137</code>।</p>
+        <p>আরেক সার্ভারে উল্টো সমস্যা: মরে না, কিন্তু ধীরে ধীরে এত ধীর হয়ে যায় যে SSH করতেও ২ মিনিট লাগে। <code class="inline">free -h</code> চালিয়ে দেখা গেলো swap প্রায় পুরো ভরা।</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">📚 উপমা: পড়ার টেবিল, বইয়ের তাক আর গুদাম</span>
+        <ul>
+          <li><strong>CPU cache / register</strong> = হাতে ধরা বই। সবচেয়ে দ্রুত, কিন্তু দুই-একটাই।</li>
+          <li><strong>RAM</strong> = পড়ার টেবিল। দ্রুত হাত বাড়ালেই পাওয়া যায়, কিন্তু জায়গা সীমিত।</li>
+          <li><strong>Disk (SSD/HDD)</strong> = নিচতলার গুদাম। অনেক জায়গা, কিন্তু আনতে অনেক সময় লাগে।</li>
+          <li><strong>Swap</strong> = টেবিল ভরে গেলে কিছু বই গুদামে পাঠিয়ে দেওয়া। আবার দরকার হলে দৌড়ে আনতে হয়। বারবার এটা হলে পড়াশোনার চেয়ে দৌড়াদৌড়িতেই সময় যায়। একে বলে <strong>Thrashing</strong>, দ্বিতীয় সার্ভারের ঠিক এই অবস্থা।</li>
+        </ul>
+      </div>
+
+      <h3>প্রতিটা স্তরে কত সময়? (মোটামুটি)</h3>
+      <div class="table-wrap"><table>
+        <tr><th>কোথা থেকে পড়া</th><th>সময়</th><th>মানুষের স্কেলে (১ ns = ১ সেকেন্ড ধরলে)</th></tr>
+        <tr><td>CPU L1 cache</td><td>~১ ns</td><td>১ সেকেন্ড</td></tr>
+        <tr><td>RAM</td><td>~১০০ ns</td><td>দেড় মিনিট</td></tr>
+        <tr><td>SSD থেকে র‍্যান্ডম পড়া</td><td>~১০০ µs</td><td>এক দিনের বেশি</td></tr>
+        <tr><td>একই ডাটা সেন্টারে নেটওয়ার্ক রাউন্ড ট্রিপ</td><td>~৫০০ µs</td><td>প্রায় ৬ দিন</td></tr>
+        <tr><td>HDD seek</td><td>~১০ ms</td><td>প্রায় ৪ মাস</td></tr>
+        <tr><td>ঢাকা থেকে আমেরিকা নেটওয়ার্ক</td><td>~২০০ ms</td><td>৬ বছরের বেশি</td></tr>
+      </table></div>
+      <p>এই টেবিলটাই বলে দেয় কেন <strong>Redis (RAM)</strong> ডাটাবেসের চেয়ে দ্রুত, কেন <strong>CDN</strong> দরকার, আর কেন একটা রিকোয়েস্টে ৫০টা আলাদা DB query (N+1 সমস্যা) মারাত্মক।</p>
+
+      <h3>Virtual Memory: প্রতিটা process ভাবে পুরো বাড়িটা তার</h3>
+      <p>OS প্রতিটা process-কে একটা কাল্পনিক, বিশাল, নিজস্ব memory দেখায় (virtual address space)। ভেতরে ভেতরে সেটা ছোট ছোট <strong>page</strong>-এ (সাধারণত ৪ KB) ভাগ করা, আর OS ঠিক করে কোন page আসলে RAM-এর কোথায় আছে, নাকি ডিস্কে। এর সুবিধা:</p>
+      <ul>
+        <li><strong>বিচ্ছিন্নতা</strong>: এক process আরেকটার memory পড়তে পারে না (নিরাপত্তা)।</li>
+        <li><strong>যত দরকার তত</strong>: page আসলে ব্যবহার হলে তবেই RAM নেয়।</li>
+        <li><strong>Page fault</strong>: দরকারি page RAM-এ নেই, ডিস্ক থেকে আনতে হবে। ঘন ঘন হলে সব ধীর।</li>
+      </ul>
+
+      <h3>Stack বনাম Heap, আর Memory Leak</h3>
+      <ul>
+        <li><strong>Stack</strong>: function-এর ছোট, অস্থায়ী ভেরিয়েবল। function শেষ হলে নিজে থেকেই পরিষ্কার। খুব গভীর recursion হলে <em>stack overflow</em>।</li>
+        <li><strong>Heap</strong>: বড় বা দীর্ঘস্থায়ী object। Java, JS, Python, Go-তে <strong>Garbage Collector</strong> পরিষ্কার করে, কিন্তু শুধু তখনই যখন কেউ আর সেই object-এর রেফারেন্স ধরে রাখে না।</li>
+        <li><strong>Memory leak</strong> (GC থাকলেও!): একটা global Map বা cache-এ জিনিস ঢোকাচ্ছেন কিন্তু কখনো বের করছেন না। ছবি worker-এর আসল সমস্যা ছিলো এটাই। প্রতিটা ছবির buffer একটা "debug" array-তে জমা হচ্ছিলো।</li>
+      </ul>
+
+      <div class="code"><div class="code-head"><span>❌ leak বনাম ✅ সীমাবদ্ধ cache</span><button class="copy">কপি</button></div><pre><span class="c-c">// ❌ চিরকাল বাড়তেই থাকবে</span>
+<span class="c-k">const</span> cache = <span class="c-k">new</span> Map();
+<span class="c-k">function</span> <span class="c-f">getUser</span>(id) {
+  <span class="c-k">if</span> (!cache.has(id)) cache.set(id, loadUser(id));
+  <span class="c-k">return</span> cache.get(id);
+}
+
+<span class="c-c">// ✅ সর্বোচ্চ সীমা আর মেয়াদ সহ (LRU)</span>
+<span class="c-k">import</span> { LRUCache } <span class="c-k">from</span> <span class="c-s">"lru-cache"</span>;
+<span class="c-k">const</span> cache = <span class="c-k">new</span> LRUCache({ max: 10_000, ttl: 60_000 });</pre></div>
+
+      <h3>OOM Killer: যখন টেবিলে আর জায়গা নেই</h3>
+      <p>RAM আর swap দুটোই শেষ হলে Linux-এর <strong>OOM (Out Of Memory) Killer</strong> একটা process বেছে মেরে ফেলে, যাতে পুরো সিস্টেম না পড়ে যায়। Container-এ এটা ঘটে container-এর নিজস্ব memory limit পেরোলেই। সেজন্যই exit code <strong>137</strong> (128 + signal 9, SIGKILL)। Process নিজে কিছু লেখার সুযোগই পায় না, তাই লগ ফাঁকা।</p>
+
+      <div class="callout solution">
+        <span class="ttl">✅ হাটবাজার কী করলো</span>
+        <ol>
+          <li>Memory metric (RSS, heap) ড্যাশবোর্ডে আনলো। গ্রাফে সিঁড়ির মতো ধীরে ধীরে বাড়া = leak-এর লক্ষণ।</li>
+          <li>Heap snapshot নিয়ে leak খুঁজে ঠিক করলো।</li>
+          <li>বড় ছবি পুরোটা memory-তে না এনে <strong>stream</strong> করে প্রসেস করা শুরু করলো।</li>
+          <li>Container-এ ঠিকমতো <code class="inline">requests</code>/<code class="inline">limits</code>, আর runtime-কে জানালো সীমা কত (যেমন Node-এ <code class="inline">--max-old-space-size</code>, Java-তে <code class="inline">-XX:MaxRAMPercentage</code>)।</li>
+          <li>সার্ভারে swap কমালো, যাতে ধীরে ধীরে thrash না করে বরং দ্রুত সমস্যা ধরা পড়ে। Database সার্ভারে আবার একটু swap রাখা নিরাপদ, এটা কাজ অনুযায়ী সিদ্ধান্ত।</li>
+        </ol>
+      </div>
+    </section>

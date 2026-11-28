@@ -1,0 +1,95 @@
+<section class="chapter" id="ml-basics">
+      <div class="ch-num">অধ্যায় ২০</div>
+      <h2>ML System কেন আলাদা: Notebook থেকে প্রোডাকশন</h2>
+
+      <div class="story">
+        <p>হাটবাজার একজন Data Scientist নিলো, <strong>তানিয়া</strong>। দুই সপ্তাহে সে Jupyter notebook-এ একটা মডেল বানালো যা বলে দেয় কোন কাস্টমার কী কিনতে পারে। notebook-এ accuracy ৯২%! সবাই হাততালি দিলো।</p>
+        <p>তারপর প্রশ্ন এলো: "এটা অ্যাপে কবে আসবে?" আর শুরু হলো আসল কষ্ট:</p>
+        <ul>
+          <li>notebook-এ ডাটা ছিলো একটা CSV ফাইলে। প্রোডাকশনে ডাটা ৫টা ডাটাবেসে ছড়ানো।</li>
+          <li>মডেলের উত্তর দিতে ৮০০ms লাগে, কিন্তু হোমপেজের পুরো বাজেট ২০০ms।</li>
+          <li>তিন মাস পর accuracy নেমে গেলো ৭০%-এ, অথচ কোড কেউ বদলায়নি!</li>
+        </ul>
+        <p>রহিম বললো, "ML মডেল বানানো হলো ১০%। বাকি ৯০% হলো তার চারপাশের সিস্টেম।"</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">👨‍🍳 উপমা: মায়ের রান্না বনাম রেস্টুরেন্ট চেইন</span>
+        <p>মা বাসায় অসাধারণ বিরিয়ানি রাঁধেন (notebook-এর মডেল)। কিন্তু সেই বিরিয়ানি ৫০টা শাখায় প্রতিদিন ১০,০০০ প্লেট, প্রতিবার একই স্বাদে বিক্রি করতে লাগে: নির্দিষ্ট মানের চাল-মাংসের সরবরাহ (data pipeline), লিখিত রেসিপি (reproducible training), রান্নাঘর আর ডেলিভারি (serving), স্বাদ পরীক্ষা (monitoring)। আর বাজারে চালের মান বদলালে রেসিপিও বদলাতে হয় (retraining)।</p>
+      </div>
+
+      <h3>সাধারণ সফটওয়্যার বনাম ML সিস্টেম</h3>
+      <div class="table-wrap"><table>
+        <tr><th>বিষয়</th><th>সাধারণ সফটওয়্যার</th><th>ML সিস্টেম</th></tr>
+        <tr><td>আচরণ আসে কোথা থেকে</td><td>কোড</td><td>কোড + <strong>ডাটা</strong> + মডেল</td></tr>
+        <tr><td>ভুল হলে</td><td>Error/crash, সহজে ধরা পড়ে</td><td>নীরবে খারাপ উত্তর দেয়, কোনো error নেই</td></tr>
+        <tr><td>সময়ের সাথে</td><td>কোড না বদলালে একই থাকে</td><td>দুনিয়া বদলায়, মডেল পুরনো হয় (<strong>drift</strong>)</td></tr>
+        <tr><td>টেস্টিং</td><td>Unit test পাস/ফেল</td><td>পরিসংখ্যান: accuracy, precision, A/B test</td></tr>
+        <tr><td>Version করতে হয়</td><td>কোড</td><td>কোড, ডাটা, feature, মডেল, hyperparameter সব</td></tr>
+      </table></div>
+
+      <h3>ML সিস্টেমের জীবনচক্র</h3>
+      <figure class="diagram">
+        <svg viewBox="0 0 760 210" role="img" aria-label="ML lifecycle">
+          <rect class="box-blue" x="10" y="30" width="130" height="56" rx="10"/><text x="75" y="56" text-anchor="middle" class="label">১. ডাটা</text><text x="75" y="75" text-anchor="middle" class="tiny">সংগ্রহ, পরিষ্কার, লেবেল</text>
+          <rect class="box-amber" x="160" y="30" width="130" height="56" rx="10"/><text x="225" y="56" text-anchor="middle" class="label">২. Feature</text><text x="225" y="75" text-anchor="middle" class="tiny">ডাটা → সংখ্যা</text>
+          <rect class="box-purple" x="310" y="30" width="130" height="56" rx="10"/><text x="375" y="56" text-anchor="middle" class="label">৩. Training</text><text x="375" y="75" text-anchor="middle" class="tiny">GPU, পরীক্ষা</text>
+          <rect class="box" x="460" y="30" width="130" height="56" rx="10"/><text x="525" y="56" text-anchor="middle" class="label">৪. Evaluation</text><text x="525" y="75" text-anchor="middle" class="tiny">offline মেট্রিক</text>
+          <rect class="box-accent" x="610" y="30" width="140" height="56" rx="10"/><text x="680" y="56" text-anchor="middle" class="label">৫. Deploy</text><text x="680" y="75" text-anchor="middle" class="tiny">model registry → serving</text>
+          <line class="arrow" x1="140" y1="58" x2="158" y2="58" marker-end="url(#arr)"/>
+          <line class="arrow" x1="290" y1="58" x2="308" y2="58" marker-end="url(#arr)"/>
+          <line class="arrow" x1="440" y1="58" x2="458" y2="58" marker-end="url(#arr)"/>
+          <line class="arrow" x1="590" y1="58" x2="608" y2="58" marker-end="url(#arr)"/>
+          <line class="arrow" x1="680" y1="86" x2="680" y2="128" marker-end="url(#arr)"/>
+          <rect class="box-red" x="560" y="132" width="190" height="56" rx="10"/><text x="655" y="158" text-anchor="middle" class="label">৬. Monitoring</text><text x="655" y="177" text-anchor="middle" class="tiny">drift, latency, ব্যবসার মেট্রিক</text>
+          <path class="arrow-accent dash" d="M560,160 L75,160 L75,90" marker-end="url(#arrA)"/>
+          <text x="310" y="152" text-anchor="middle" class="small">৭. নতুন ডাটা দিয়ে আবার training (retraining loop)</text>
+        </svg>
+        <figcaption>ML একবার বানিয়ে শেষ না, এটা একটা চক্র।</figcaption>
+      </figure>
+
+      <h3>প্রথম বড় সিদ্ধান্ত: Batch না Online prediction?</h3>
+      <div class="split">
+        <div class="yes">
+          <h4>🌙 Batch (offline) prediction</h4>
+          <p>রাতে একবার সব কাস্টমারের জন্য হিসাব করে ডাটাবেস/Redis-এ রেখে দেওয়া। অ্যাপ শুধু পড়ে নেয়।</p>
+          <ul>
+            <li>সহজ, সস্তা, latency প্রায় শূন্য</li>
+            <li>কিন্তু ডাটা কয়েক ঘণ্টা পুরনো</li>
+            <li>উদাহরণ: "আপনার জন্য" ইমেইল, সাপ্তাহিক রিপোর্ট, churn স্কোর</li>
+          </ul>
+        </div>
+        <div class="no">
+          <h4>⚡ Online (real-time) prediction</h4>
+          <p>রিকোয়েস্ট এলে তখনই মডেল চালানো।</p>
+          <ul>
+            <li>সর্বশেষ তথ্য ব্যবহার হয় (এইমাত্র কী দেখলো)</li>
+            <li>Latency, scaling, GPU খরচের চিন্তা</li>
+            <li>উদাহরণ: fraud detection, সার্চ র‍্যাংকিং, chatbot</li>
+          </ul>
+        </div>
+      </div>
+      <p>প্রায়ই সেরা সমাধান মিশ্র: ভারী অংশ batch-এ আগে থেকে হিসাব, আর হালকা অংশ online-এ। পরের অধ্যায়ের recommendation সিস্টেমে ঠিক এটাই দেখবো।</p>
+
+      <div class="callout problem">
+        <span class="ttl">⚠️ Training-Serving Skew: সবচেয়ে প্রচলিত নীরব বাগ</span>
+        <p>তানিয়া training-এ "গত ৩০ দিনে কতবার কিনেছে" হিসাব করেছিলো Python/SQL দিয়ে। প্রোডাকশনে ব্যাকএন্ড টিম একই feature লিখলো JavaScript-এ, কিন্তু তারা "৩০ দিন" গুনলো বাতিল অর্ডারসহ। মডেল training-এ যা শিখেছে, প্রোডাকশনে অন্য রকম ইনপুট পাচ্ছে। কোনো error নেই, শুধু খারাপ ফল।</p>
+        <p><strong>সমাধান:</strong> feature-এর হিসাব একটাই জায়গায় লিখুন, training আর serving দুই জায়গায় সেটাই ব্যবহার হোক। এটাই <strong>Feature Store</strong>-এর মূল কাজ (পরের অধ্যায়)।</p>
+      </div>
+
+      <h3>ML System Design প্রশ্নের উত্তর দেওয়ার কাঠামো</h3>
+      <ol class="steps">
+        <li><strong>ব্যবসার লক্ষ্য স্পষ্ট করুন</strong>: কী বাড়াতে চাই? বিক্রি, ক্লিক, fraud কমানো? সফলতা কীভাবে মাপবো?</li>
+        <li><strong>আদৌ ML লাগবে কি?</strong> একটা সহজ নিয়ম (rule) বা "সবচেয়ে জনপ্রিয়" তালিকা দিয়ে শুরু করা যায় কিনা। এটাই আপনার baseline।</li>
+        <li><strong>ML সমস্যায় রূপান্তর</strong>: classification, ranking, regression? ইনপুট কী, আউটপুট কী, লেবেল কোথা থেকে আসবে?</li>
+        <li><strong>ডাটা ও feature</strong>: কোন ডাটা আছে, কতটা নতুন, কোন feature online-এ পাওয়া যাবে?</li>
+        <li><strong>মডেল</strong>: সহজ থেকে শুরু (logistic regression, gradient boosting), দরকার হলে deep learning।</li>
+        <li><strong>Serving</strong>: batch না online, latency বাজেট, স্কেল, খরচ।</li>
+        <li><strong>মূল্যায়ন</strong>: offline মেট্রিক → shadow → A/B test-এ ব্যবসার মেট্রিক।</li>
+        <li><strong>Monitoring ও retraining</strong>: drift ধরা, fallback, কত ঘন ঘন নতুন মডেল।</li>
+      </ol>
+      <div class="callout solution">
+        <span class="ttl">✅ ML-এর প্রথম নিয়ম</span>
+        <p><strong>"ML ছাড়াই শুরু করুন।"</strong> "সবচেয়ে বেশি বিক্রি" তালিকা দিয়ে recommendation শুরু করুন, সহজ নিয়ম দিয়ে fraud ধরা শুরু করুন। এতে একটা baseline পাবেন, ডাটা জমা শুরু হবে, আর পরে ML কতটা উন্নতি আনলো সেটা মাপতে পারবেন।</p>
+      </div>
+    </section>

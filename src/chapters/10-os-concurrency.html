@@ -1,0 +1,98 @@
+<section class="chapter" id="os-concurrency">
+      <div class="ch-num">অধ্যায় ১০</div>
+      <h2>Race Condition, Lock ও Deadlock: গুলিস্তানের মোড়ে জ্যাম</h2>
+
+      <div class="story">
+        <p>এক সকালে হিসাব মিলছে না। একটা পণ্যের স্টক ছিলো ৫টা, অথচ বিক্রি হয়েছে ৭টা! কোড দেখে সব ঠিক মনে হচ্ছে:</p>
+        <div class="code"><div class="code-head"><span>inventory.js — দেখতে নিরীহ</span><button class="copy">কপি</button></div><pre><span class="c-k">const</span> p = <span class="c-k">await</span> db.query(<span class="c-s">"SELECT stock FROM products WHERE id = $1"</span>, [id]);
+<span class="c-k">if</span> (p.stock &gt;= qty) {
+  <span class="c-k">await</span> db.query(<span class="c-s">"UPDATE products SET stock = $1 WHERE id = $2"</span>, [p.stock - qty, id]);
+}</pre></div>
+        <p>সমস্যা ধরা পড়লো একসাথে আসা দুইটা রিকোয়েস্টে। আর এক সপ্তাহ পর আরেক রহস্য: রাতের ব্যাচ জব হঠাৎ থেমে যায়, CPU ০%, কোনো error নেই, শুধু চিরকাল অপেক্ষা।</p>
+      </div>
+
+      <h3>Race Condition: দুইজন একসাথে শেষ পিসটা কিনলো</h3>
+      <p>দুইটা রিকোয়েস্ট (বা thread) একই ডাটা পড়ে আর লেখে, আর ফলাফল নির্ভর করে কে আগে কে পরে চললো তার উপর।</p>
+      <div class="table-wrap"><table>
+        <tr><th>সময়</th><th>রিকোয়েস্ট A (২টা কিনবে)</th><th>রিকোয়েস্ট B (৩টা কিনবে)</th><th>DB-তে stock</th></tr>
+        <tr><td>t1</td><td>পড়লো: stock = ৪</td><td></td><td>৪</td></tr>
+        <tr><td>t2</td><td></td><td>পড়লো: stock = ৪</td><td>৪</td></tr>
+        <tr><td>t3</td><td>৪ ≥ ২ ✅ লিখলো ৪−২ = ২</td><td></td><td>২</td></tr>
+        <tr><td>t4</td><td></td><td>৪ ≥ ৩ ✅ লিখলো ৪−৩ = ১</td><td>১ ❌ (আসলে −১ হওয়ার কথা, ৫টা বিক্রি!)</td></tr>
+      </table></div>
+      <p>B পুরনো মান (৪) দেখে সিদ্ধান্ত নিয়েছিলো। একে বলে <strong>Lost Update</strong>। "পড়ো → যাচাই করো → লেখো", এই তিন ধাপ একসাথে (atomically) না হলে এটা ঘটবেই।</p>
+
+      <div class="callout analogy">
+        <span class="ttl">🚻 উপমা: বাসের একটা টয়লেট আর তার ছিটকিনি</span>
+        <p><strong>Critical section</strong> = টয়লেট, একসাথে একজনই ঢুকতে পারবে। <strong>Mutex/Lock</strong> = ছিটকিনি। ভেতরে ঢুকে ছিটকিনি দিন, বাকিরা বাইরে অপেক্ষা করবে। বের হওয়ার সময় খুলে দিন। ছিটকিনি দিয়ে ঘুমিয়ে পড়লে (lock ছাড়তে ভুলে গেলে) পুরো বাস আটকে থাকবে।</p>
+        <p><strong>Semaphore</strong> = ৩টা চাবিওয়ালা টয়লেট। একসাথে ৩ জন যেতে পারবে। (Connection pool আসলে একটা semaphore।)</p>
+      </div>
+
+      <h3>সমাধান: ছোট থেকে বড় স্কেলে</h3>
+      <div class="code"><div class="code-head"><span>৫টা সমাধান</span><button class="copy">কপি</button></div><pre><span class="c-c">-- ১. Atomic update: যাচাই আর লেখা এক query-তে (সবচেয়ে সহজ ও সেরা)</span>
+UPDATE products SET stock = stock - 3
+WHERE id = 42 AND stock &gt;= 3;          <span class="c-c">-- 0 row আপডেট হলে = স্টক নেই</span>
+
+<span class="c-c">-- ২. Pessimistic lock: পড়ার সময়ই row-তে ছিটকিনি</span>
+BEGIN;
+SELECT stock FROM products WHERE id = 42 FOR UPDATE;   <span class="c-c">-- অন্যরা অপেক্ষা করবে</span>
+UPDATE products SET stock = stock - 3 WHERE id = 42;
+COMMIT;
+
+<span class="c-c">-- ৩. Optimistic lock: version নম্বর মিলিয়ে লেখো, না মিললে আবার চেষ্টা</span>
+UPDATE products SET stock = 1, version = version + 1
+WHERE id = 42 AND version = 7;        <span class="c-c">-- অন্য কেউ আগে বদলালে 0 row</span>
+
+<span class="c-c">// ৪. একাধিক সার্ভারে: Redis atomic DECR বা distributed lock (Redis অধ্যায়)</span>
+<span class="c-c">// ৫. একই key-এর সব কাজ এক queue/partition-এ: একজনই ক্রমানুসারে করবে (Kafka key)</span></pre></div>
+      <div class="callout tip">
+        <span class="ttl">🧠 কোনটা কখন?</span>
+        <ul>
+          <li><strong>Atomic query</strong>: যখনই সম্ভব, এটাই প্রথম পছন্দ।</li>
+          <li><strong>Optimistic</strong>: সংঘর্ষ কম হয় (প্রোফাইল এডিট, ডকুমেন্ট এডিট)। Lock ধরে বসে থাকতে হয় না।</li>
+          <li><strong>Pessimistic</strong>: সংঘর্ষ বেশি আর ভুলের দাম বেশি (ব্যাংক ট্রান্সফার, সিট বুকিং)। Lock-এর সময় যত ছোট রাখা যায়।</li>
+          <li><strong>Distributed lock</strong>: শেষ অস্ত্র। Lock-এর মেয়াদ (TTL) রাখুন, আর মনে রাখুন নেটওয়ার্ক বা GC pause-এ lock হাতছাড়া হতে পারে। জরুরি ক্ষেত্রে <strong>fencing token</strong> ব্যবহার করুন।</li>
+        </ul>
+      </div>
+
+      <h3>Deadlock: গুলিস্তানের মোড়ে চার দিক থেকে আটকে</h3>
+      <div class="callout analogy">
+        <span class="ttl">🛺 উপমা: চার রাস্তার মোড়</span>
+        <p>চার দিক থেকে চারটা রিকশা মোড়ে ঢুকেছে। প্রত্যেকে সামনের রিকশা সরার অপেক্ষায়, আর সামনেরটা অপেক্ষায় তার সামনেরটার। কেউ পিছোবে না। সবাই চিরকাল দাঁড়িয়ে। এটাই <strong>Deadlock</strong>।</p>
+      </div>
+      <figure class="diagram">
+        <svg viewBox="0 0 760 200" role="img" aria-label="Deadlock between two transactions">
+          <rect class="box-purple" x="40" y="70" width="160" height="60" rx="10"/>
+          <text x="120" y="96" text-anchor="middle" class="label">Transaction A</text>
+          <text x="120" y="116" text-anchor="middle" class="tiny">ধরে আছে: Order #1</text>
+          <rect class="box-purple" x="560" y="70" width="160" height="60" rx="10"/>
+          <text x="640" y="96" text-anchor="middle" class="label">Transaction B</text>
+          <text x="640" y="116" text-anchor="middle" class="tiny">ধরে আছে: Payment #1</text>
+          <rect class="box-amber" x="300" y="14" width="160" height="46" rx="9"/>
+          <text x="380" y="42" text-anchor="middle">🔒 Payment #1</text>
+          <rect class="box-amber" x="300" y="140" width="160" height="46" rx="9"/>
+          <text x="380" y="168" text-anchor="middle">🔒 Order #1</text>
+          <path class="arrow" d="M200,80 L298,44" marker-end="url(#arr)"/>
+          <text x="232" y="50" class="tiny">চাই…</text>
+          <path class="arrow dash" d="M462,37 L558,80" marker-end="url(#arr)"/>
+          <text x="500" y="46" class="tiny">B-এর হাতে</text>
+          <path class="arrow" d="M560,120 L462,160" marker-end="url(#arr)"/>
+          <text x="512" y="160" class="tiny">চাই…</text>
+          <path class="arrow dash" d="M298,163 L202,122" marker-end="url(#arr)"/>
+          <text x="218" y="160" class="tiny">A-এর হাতে</text>
+          <text x="380" y="106" text-anchor="middle" class="label" style="fill:var(--red)">♻ চক্র = Deadlock</text>
+        </svg>
+        <figcaption>A একটা lock ধরে আরেকটা চাইছে, B ঠিক উল্টোটা। কেউ ছাড়বে না।</figcaption>
+      </figure>
+      <p>Deadlock হতে চারটা শর্ত একসাথে লাগে (Coffman conditions): <strong>Mutual exclusion</strong> (একজনই ধরতে পারে), <strong>Hold and wait</strong> (একটা ধরে আরেকটা চাওয়া), <strong>No preemption</strong> (জোর করে কেড়ে নেওয়া যায় না), <strong>Circular wait</strong> (চক্রাকারে অপেক্ষা)। একটা ভাঙলেই deadlock হবে না।</p>
+      <div class="callout solution">
+        <span class="ttl">✅ বাস্তবে Deadlock এড়ানোর উপায়</span>
+        <ul>
+          <li><strong>সবসময় একই ক্রমে lock নিন</strong> (circular wait ভাঙে)। যেমন সবসময় আগে ছোট id-এর row। ট্রান্সফারে আগে ছোট অ্যাকাউন্ট নম্বর lock করুন, যে দিকেই টাকা যাক।</li>
+          <li><strong>Lock timeout</strong> রাখুন। চিরকাল অপেক্ষা না করে ছেড়ে দিয়ে retry।</li>
+          <li><strong>Transaction ছোট রাখুন</strong>। Transaction-এর ভেতরে বাইরের API call কখনো না।</li>
+          <li>ডাটাবেস (PostgreSQL, MySQL) নিজেই deadlock ধরে একটা transaction বাতিল করে দেয়। আপনার কোডকে সেই error ধরে <strong>retry</strong> করতে হবে।</li>
+        </ul>
+      </div>
+      <p>আরো দুই আত্মীয়: <strong>Livelock</strong> (দুজন সরু গলিতে মুখোমুখি, দুজনেই বারবার একই দিকে সরে যায়, কাজ এগোয় না) আর <strong>Starvation</strong> (একজন সবসময় পিছনে পড়ে থাকে, কখনো সুযোগ পায় না)।</p>
+    </section>

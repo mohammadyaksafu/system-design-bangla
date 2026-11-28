@@ -1,0 +1,98 @@
+<section class="chapter" id="caching">
+      <div class="ch-num">অধ্যায় ১৪</div>
+      <h2>Caching ও CDN: রান্নাঘরের ফ্রিজ</h2>
+
+      <div class="story">
+        <p>হাটবাজার আগেই Redis cache বসিয়েছিলো (অধ্যায় ৫)। কিন্তু এখন নতুন দুই সমস্যা।</p>
+        <p><strong>সমস্যা ১:</strong> একটা শাড়ির দাম ২,৫০০ থেকে ১,৮০০ করা হলো। কিন্তু সাইটে এক ঘণ্টা পুরনো দাম দেখালো, কারণ cache-এর মেয়াদ (TTL) ছিলো ১ ঘণ্টা। কাস্টমাররা রেগে ফেসবুকে পোস্ট দিলো।</p>
+        <p><strong>সমস্যা ২:</strong> রাত ১২টায় ফ্ল্যাশ সেল শুরু, আর ঠিক তখনই হোমপেজের cache-এর মেয়াদ শেষ। ৫০,০০০ রিকোয়েস্ট একসাথে দেখলো "cache-এ নেই", আর সবাই একসাথে ডাটাবেসে গেলো। ডাটাবেস ডাউন। একে বলে <strong>Cache Stampede</strong> (বা Thundering Herd)।</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">🧊 উপমা: ফ্রিজ, পাড়ার দোকান আর কারওয়ান বাজার</span>
+        <p>প্রতিবার চা বানাতে কারওয়ান বাজারে গিয়ে দুধ আনেন না। দুধ থাকে <strong>ফ্রিজে</strong> (Cache, মিলিসেকেন্ডে পাওয়া যায়)। ফ্রিজে না থাকলে বাজারে যান (Database), এনে ফ্রিজে রাখেন। কিন্তু ফ্রিজের দুধ বেশিদিন রাখলে নষ্ট হয়, সেটাই <strong>TTL</strong> আর <strong>stale data</strong> সমস্যা।</p>
+        <p>আর <strong>CDN</strong> হলো পাড়ায় পাড়ায় দোকান। ছবি, CSS, ভিডিও ঢাকার মূল সার্ভার থেকে না এনে আপনার কাছের শহরের সার্ভার থেকে আসে। সিলেটের ফারহানা আপা ছবি পান সিলেটের কাছের CDN থেকে।</p>
+      </div>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 760 210" role="img" aria-label="Cache-aside pattern">
+          <rect class="box-accent" x="20" y="76" width="140" height="58" rx="10"/>
+          <text x="90" y="110" text-anchor="middle" class="label">অ্যাপ সার্ভার</text>
+          <line class="arrow" x1="160" y1="90" x2="300" y2="50" marker-end="url(#arr)"/>
+          <text x="220" y="56" text-anchor="middle" class="tiny">① cache-এ আছে?</text>
+          <rect class="box-amber" x="304" y="20" width="150" height="56" rx="10"/>
+          <text x="379" y="46" text-anchor="middle" class="label">⚡ Redis</text>
+          <text x="379" y="64" text-anchor="middle" class="tiny">~১ ms</text>
+          <line class="arrow-accent" x1="304" y1="62" x2="164" y2="100" marker-end="url(#arrA)"/>
+          <text x="250" y="98" text-anchor="middle" class="tiny">② HIT → ফেরত</text>
+          <line class="arrow dash" x1="160" y1="125" x2="300" y2="165" marker-end="url(#arr)"/>
+          <text x="220" y="172" text-anchor="middle" class="tiny">③ MISS → DB থেকে আনো</text>
+          <rect class="box-blue" x="304" y="136" width="150" height="56" rx="10"/>
+          <text x="379" y="162" text-anchor="middle" class="label">🗄 Database</text>
+          <text x="379" y="180" text-anchor="middle" class="tiny">~২০-২০০ ms</text>
+          <line class="arrow dash" x1="454" y1="164" x2="520" y2="164"/>
+          <line class="arrow dash" x1="520" y1="164" x2="520" y2="48"/>
+          <line class="arrow dash" x1="520" y1="48" x2="458" y2="48" marker-end="url(#arr)"/>
+          <text x="530" y="110" class="tiny">④ cache-এ রেখে দাও (TTL সহ)</text>
+        </svg>
+        <figcaption>চিত্র ৮: Cache-Aside (Lazy Loading): সবচেয়ে প্রচলিত caching প্যাটার্ন।</figcaption>
+      </figure>
+
+      <div class="code"><div class="code-head"><span>cache-aside.js</span><button class="copy">কপি</button></div><pre><span class="c-k">async function</span> <span class="c-f">getProduct</span>(id) {
+  <span class="c-k">const</span> key = <span class="c-s">`product:${id}`</span>;
+  <span class="c-k">const</span> cached = <span class="c-k">await</span> redis.get(key);
+  <span class="c-k">if</span> (cached) <span class="c-k">return</span> JSON.parse(cached);           <span class="c-c">// HIT</span>
+
+  <span class="c-k">const</span> product = <span class="c-k">await</span> db.products.find(id);    <span class="c-c">// MISS</span>
+  <span class="c-c">// TTL-এ একটু random যোগ করি, যাতে সব key একসাথে expire না হয়</span>
+  <span class="c-k">const</span> ttl = 600 + Math.floor(Math.random() * 120);
+  <span class="c-k">await</span> redis.set(key, JSON.stringify(product), <span class="c-s">"EX"</span>, ttl);
+  <span class="c-k">return</span> product;
+}
+
+<span class="c-c">// দাম বদলালে: আগে DB আপডেট, তারপর cache মুছে দাও</span>
+<span class="c-k">async function</span> <span class="c-f">updatePrice</span>(id, price) {
+  <span class="c-k">await</span> db.products.update(id, { price });
+  <span class="c-k">await</span> redis.del(<span class="c-s">`product:${id}`</span>);   <span class="c-c">// পরের রিকোয়েস্ট নতুন দাম আনবে</span>
+}</pre></div>
+
+      <h3>Caching কৌশলগুলো</h3>
+      <div class="table-wrap"><table>
+        <tr><th>কৌশল</th><th>কীভাবে কাজ করে</th><th>কখন ভালো</th></tr>
+        <tr><td><strong>Cache-Aside</strong></td><td>অ্যাপ নিজে cache দেখে, না পেলে DB থেকে এনে রাখে</td><td>বেশিরভাগ ক্ষেত্রে, সাধারণ পছন্দ</td></tr>
+        <tr><td><strong>Write-Through</strong></td><td>লেখার সময় DB আর cache দুই জায়গাতেই লেখে</td><td>লেখার পরপরই পড়া হয় এমন ডাটা</td></tr>
+        <tr><td><strong>Write-Behind</strong></td><td>আগে cache-এ লেখে, পরে ধীরে DB-তে</td><td>খুব বেশি লেখা (view count, like), কিছু হারালে সমস্যা নেই এমন ডাটা</td></tr>
+        <tr><td><strong>CDN</strong></td><td>static ফাইল ইউজারের কাছের সার্ভারে রাখে</td><td>ছবি, ভিডিও, JS/CSS, এমনকি পাবলিক API রেসপন্স</td></tr>
+      </table></div>
+
+      <div class="callout tip">
+        <span class="ttl">🔑 Cache Stampede ঠেকানোর উপায়</span>
+        <ul>
+          <li><strong>TTL jitter</strong>: মেয়াদে একটু random সময় যোগ করুন, যাতে সব key একসাথে expire না হয়।</li>
+          <li><strong>Lock / Single-flight</strong>: cache miss হলে শুধু <em>একজন</em> DB-তে যাবে, বাকিরা কয়েক ms অপেক্ষা করে তার আনা ফল নেবে।</li>
+          <li><strong>Pre-warming</strong>: ফ্ল্যাশ সেলের আগেই জরুরি ডাটা cache-এ ভরে রাখুন।</li>
+          <li><strong>Stale-while-revalidate</strong>: মেয়াদ শেষ হলেও পুরনোটা দেখাতে থাকুন, আর পেছনে নতুনটা আনুন।</li>
+        </ul>
+      </div>
+
+      <div class="split">
+        <div class="yes">
+          <h4>✅ কী cache করবেন</h4>
+          <ul>
+            <li>অনেক বেশি পড়া হয়, কম বদলায়: প্রোডাক্ট পেজ, ক্যাটাগরি, হোমপেজ</li>
+            <li>হিসাব করতে সময় লাগে: রিপোর্ট, রেকমেন্ডেশন</li>
+            <li>Session, rate-limit কাউন্টার</li>
+            <li>ছবি ও static ফাইল (CDN-এ)</li>
+          </ul>
+        </div>
+        <div class="no">
+          <h4>❌ কী cache করবেন না (বা খুব সাবধানে)</h4>
+          <ul>
+            <li>ব্যাংক ব্যালেন্স, স্টকের চূড়ান্ত হিসাব, চেকআউটের দাম</li>
+            <li>প্রতিটা ইউজারের জন্য আলাদা আর কম পড়া হয় এমন ডাটা (hit rate কম হবে)</li>
+            <li>গোপন ডাটা পাবলিক CDN-এ</li>
+          </ul>
+        </div>
+      </div>
+      <p class="en">"There are only two hard things in Computer Science: cache invalidation and naming things." (Phil Karlton). Cache বসানো সহজ, ঠিক সময়ে মুছে ফেলাই কঠিন।</p>
+    </section>

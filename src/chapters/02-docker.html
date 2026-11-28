@@ -1,0 +1,122 @@
+<section class="chapter" id="docker">
+      <div class="ch-num">অধ্যায় ২</div>
+      <h2>Docker: "আমার মেশিনে তো চলে!"</h2>
+
+      <div class="story">
+        <p>ব্যবসা বাড়ছে। রহিম তার বন্ধু <strong>করিম</strong> আর <strong>সুমি</strong>-কে টিমে নিলো। প্রথম দিনেই ঝামেলা।</p>
+        <div class="dialog">
+          <p><b>সুমি:</b> রহিম ভাই, প্রজেক্ট চালাতে পারছি না। বলছে <code class="inline">bcrypt</code> build হচ্ছে না।</p>
+          <p><b>রহিম:</b> কী বলো! আমার মেশিনে তো চলে!</p>
+          <p><b>করিম:</b> আমার ল্যাপটপে Node 20, তোমার 16। আর আমার PostgreSQL 15, সার্ভারে 12...</p>
+        </div>
+        <p>পুরো দিন গেলো শুধু সেটআপ করতে। তারপর যখন সার্ভারে ডিপ্লয় করলো, সেখানে আবার নতুন error — সার্ভারে একটা লাইব্রেরি নেই। রাত ২টায় রহিম SSH করে প্যাকেজ ইন্সটল করছে, আর মামা ফোন করছেন, "সাইট বন্ধ কেন?"</p>
+      </div>
+
+      <div class="callout problem">
+        <span class="ttl">🔥 সমস্যাটা কী?</span>
+        <p>সফটওয়্যার শুধু আপনার কোড না — এর সাথে লাগে নির্দিষ্ট ভার্সনের রানটাইম (Node/Python/Java), OS লাইব্রেরি, কনফিগ, এনভায়রনমেন্ট ভেরিয়েবল। প্রতিটা মেশিনে এগুলো আলাদা হলে একই কোড আলাদা আচরণ করে। একে বলে <strong>Environment Drift</strong>।</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">🍱 উপমা: টিফিন ক্যারিয়ার আর শিপিং কন্টেইনার</span>
+        <p>মা যখন টিফিন ক্যারিয়ারে ভাত, ডাল, মাছ সব আলাদা খোপে গুছিয়ে দেন, তখন আপনি অফিসে, স্কুলে বা ট্রেনে — যেখানেই খুলুন, খাবার একই রকম পাবেন। চট্টগ্রাম বন্দরের শিপিং কন্টেইনারও তাই — ভেতরে কী আছে জাহাজের জানার দরকার নেই, সব কন্টেইনার একই মাপের, একইভাবে তোলা-নামানো যায়।</p>
+        <p><strong>Docker</strong> আপনার অ্যাপ আর তার সব নির্ভরতা (dependencies) একটা <strong>Container</strong>-এ প্যাক করে দেয়। ল্যাপটপ, টেস্ট সার্ভার, প্রোডাকশন — সব জায়গায় হুবহু একই জিনিস চলে।</p>
+      </div>
+
+      <h3>মূল ধারণা তিনটা</h3>
+      <ul>
+        <li><strong>Dockerfile</strong> — রেসিপি। "Node 20 নাও, কোড কপি করো, প্যাকেজ ইন্সটল করো, এই কমান্ড চালাও।"</li>
+        <li><strong>Image</strong> — রেসিপি থেকে বানানো ফ্রোজেন প্যাকেট। একবার বানালে পরিবর্তন হয় না (immutable)।</li>
+        <li><strong>Container</strong> — সেই প্যাকেট গরম করে চালানো। একই Image থেকে ১০টা Container চালানো যায়।</li>
+      </ul>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 760 200" role="img" aria-label="Dockerfile to image to containers">
+          <rect class="box-amber" x="20" y="70" width="150" height="60" rx="10"/>
+          <text x="95" y="97" text-anchor="middle" class="label">📄 Dockerfile</text>
+          <text x="95" y="117" text-anchor="middle" class="small">রেসিপি</text>
+          <line class="arrow" x1="170" y1="100" x2="258" y2="100" marker-end="url(#arr)"/>
+          <text x="214" y="90" text-anchor="middle" class="tiny">docker build</text>
+          <rect class="box-blue" x="262" y="70" width="150" height="60" rx="10"/>
+          <text x="337" y="97" text-anchor="middle" class="label">📦 Image</text>
+          <text x="337" y="117" text-anchor="middle" class="small">ফ্রোজেন প্যাকেট</text>
+          <line class="arrow" x1="412" y1="100" x2="530" y2="38" marker-end="url(#arr)"/>
+          <line class="arrow" x1="412" y1="100" x2="530" y2="100" marker-end="url(#arr)"/>
+          <line class="arrow" x1="412" y1="100" x2="530" y2="162" marker-end="url(#arr)"/>
+          <text x="470" y="92" text-anchor="middle" class="tiny">docker run</text>
+          <rect class="box-accent" x="534" y="14" width="200" height="46" rx="9"/><text x="634" y="43" text-anchor="middle">🟢 Container — ল্যাপটপ</text>
+          <rect class="box-accent" x="534" y="77" width="200" height="46" rx="9"/><text x="634" y="106" text-anchor="middle">🟢 Container — টেস্ট সার্ভার</text>
+          <rect class="box-accent" x="534" y="140" width="200" height="46" rx="9"/><text x="634" y="169" text-anchor="middle">🟢 Container — প্রোডাকশন</text>
+        </svg>
+        <figcaption>চিত্র ২: এক রেসিপি → এক Image → যেকোনো জায়গায় একই Container।</figcaption>
+      </figure>
+
+      <h3>হাটবাজারের Dockerfile</h3>
+      <div class="code"><div class="code-head"><span>Dockerfile</span><button class="copy">কপি</button></div><pre><span class="c-c"># ১. বেস: নির্দিষ্ট Node ভার্সন — সবার জন্য একই</span>
+FROM node:20-alpine
+
+<span class="c-c"># ২. কাজের ফোল্ডার</span>
+WORKDIR /app
+
+<span class="c-c"># ৩. আগে শুধু package ফাইল কপি — যাতে layer cache কাজে লাগে</span>
+COPY package*.json ./
+RUN npm ci --omit=dev
+
+<span class="c-c"># ৪. তারপর বাকি কোড</span>
+COPY . .
+
+EXPOSE 3000
+CMD ["node", "server.js"]</pre></div>
+
+      <h3>docker-compose: পুরো সংসার এক কমান্ডে</h3>
+      <p>অ্যাপের সাথে ডাটাবেস, Redis সবকিছু লাগে। <code class="inline">docker-compose.yml</code> দিয়ে সুমি এখন নতুন ল্যাপটপে শুধু <code class="inline">docker compose up</code> লিখলেই পুরো সিস্টেম চালু।</p>
+      <div class="code"><div class="code-head"><span>docker-compose.yml</span><button class="copy">কপি</button></div><pre>services:
+  app:
+    build: .
+    ports: ["3000:3000"]
+    environment:
+      DATABASE_URL: postgres://hb:secret@db:5432/hatbazar
+      REDIS_URL: redis://cache:6379
+    depends_on: [db, cache]
+
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: hb
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: hatbazar
+    volumes: ["pgdata:/var/lib/postgresql/data"]  <span class="c-c"># ডাটা হারাবে না</span>
+
+  cache:
+    image: redis:7
+
+volumes:
+  pgdata:</pre></div>
+
+      <div class="split">
+        <div class="yes">
+          <h4>✅ কখন Docker ব্যবহার করবেন</h4>
+          <ul>
+            <li>টিমে একাধিক ডেভেলপার — সবার সেটআপ এক রাখতে</li>
+            <li>Dev, Staging, Production-এ একই আচরণ চাই</li>
+            <li>একাধিক সার্ভিস/ডাটাবেস একসাথে চালাতে হয়</li>
+            <li>CI/CD পাইপলাইন বানাতে</li>
+            <li>Kubernetes বা Cloud-এ স্কেল করার পরিকল্পনা</li>
+          </ul>
+        </div>
+        <div class="no">
+          <h4>❌ কখন হয়তো লাগবে না</h4>
+          <ul>
+            <li>একা একটা ছোট স্ক্রিপ্ট বা শেখার প্রজেক্ট</li>
+            <li>Vercel / Netlify-এর মতো প্ল্যাটফর্ম যা নিজেই বিল্ড সামলায়</li>
+            <li>খুব বেশি পারফরম্যান্স-সংবেদনশীল কাজ যেখানে হার্ডওয়্যারে সরাসরি অ্যাক্সেস লাগে (কিছু GPU/রিয়েল-টাইম কেস)</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout tip">
+        <span class="ttl">🧠 মনে রাখুন</span>
+        <p>Docker <strong>Virtual Machine না</strong>। VM পুরো একটা আলাদা OS চালায় (ভারী, ধীর)। Container হোস্ট মেশিনের OS kernel শেয়ার করে, শুধু অ্যাপ আর তার লাইব্রেরি আলাদা রাখে — তাই সেকেন্ডে চালু হয়, হালকা।</p>
+        <p>আর Container <strong>stateless</strong> ধরে নিন — Container মুছে গেলে ভেতরের ডাটাও যায়। ডাটাবেসের ডাটা সবসময় <strong>volume</strong>-এ রাখুন।</p>
+      </div>
+    </section>

@@ -1,0 +1,70 @@
+<section class="chapter" id="ml-ops">
+      <div class="ch-num">অধ্যায় ২৩</div>
+      <h2>MLOps: Drift, A/B Test আর নিরাপদে নতুন মডেল ছাড়া</h2>
+
+      <div class="story">
+        <p>করোনার সময় হঠাৎ মানুষ অনলাইনে চাল-ডাল আর স্যানিটাইজার কিনতে শুরু করলো। হাটবাজারের recommendation মডেল তখনো শাড়ি আর জুতা দেখাচ্ছিলো, কারণ সে শিখেছিলো আগের বছরের ডাটা থেকে। সার্ভার ঠিক, latency ঠিক, কোনো error নেই। শুধু কেউ ক্লিক করছে না।</p>
+        <p>আরেকবার তানিয়া নতুন মডেল ছাড়লো যেটার offline স্কোর আগেরটার চেয়ে ভালো। দুই দিন পর দেখা গেলো বিক্রি ৮% কম! কারণ নতুন মডেল শুধু সস্তা জিনিস দেখাচ্ছিলো, ক্লিক বেড়েছিলো কিন্তু আয় কমেছিলো।</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">🗺️ উপমা: পুরনো ম্যাপ দিয়ে ঢাকায় গাড়ি চালানো</span>
+        <p>৫ বছর আগের ম্যাপ দিয়ে ঢাকায় গাড়ি চালালে ফ্লাইওভার, মেট্রো, ওয়ান-ওয়ে রাস্তা কিছুই জানবেন না। ম্যাপটা "ভুল" না, শুধু দুনিয়া বদলে গেছে। ML মডেলও একটা ম্যাপ, যা নির্দিষ্ট সময়ের ডাটার ছবি। দুনিয়া বদলালে মডেল পুরনো হয়ে যায়। একে বলে <strong>Drift</strong>।</p>
+      </div>
+
+      <h3>Drift-এর ধরন</h3>
+      <div class="table-wrap"><table>
+        <tr><th>ধরন</th><th>কী বদলায়</th><th>উদাহরণ</th><th>কীভাবে ধরবো</th></tr>
+        <tr><td><strong>Data drift</strong></td><td>ইনপুটের বণ্টন</td><td>হঠাৎ অনেক নতুন গ্রামের কাস্টমার, মোবাইল থেকে বেশি</td><td>feature-এর বণ্টন তুলনা (PSI, KS test)</td></tr>
+        <tr><td><strong>Concept drift</strong></td><td>ইনপুট আর ফলাফলের সম্পর্ক</td><td>করোনায় একই কাস্টমার এখন অন্য জিনিস চায়; প্রতারকরা নতুন কৌশল নিলো</td><td>লেবেল এলে accuracy/precision কমছে কিনা</td></tr>
+        <tr><td><strong>Upstream বাগ</strong></td><td>ডাটা pipeline ভাঙা</td><td>একটা feature হঠাৎ সব null, বা দাম টাকার বদলে পয়সায়</td><td>Data validation: null rate, সীমা, schema</td></tr>
+      </table></div>
+
+      <h3>কী মনিটর করবেন (চার স্তর)</h3>
+      <ol>
+        <li><strong>সিস্টেম</strong>: latency, error, throughput, GPU/CPU (সাধারণ observability)।</li>
+        <li><strong>ডাটা</strong>: প্রতিটা feature-এর null rate, গড়, বণ্টন, training-এর সাথে তুলনা।</li>
+        <li><strong>মডেল</strong>: prediction-এর বণ্টন (হঠাৎ সবাইকে ০.৯ স্কোর?), লেবেল এলে precision/recall।</li>
+        <li><strong>ব্যবসা</strong>: CTR, conversion, আয়, fraud loss। শেষ পর্যন্ত এটাই আসল।</li>
+      </ol>
+
+      <h3>নতুন মডেল নিরাপদে ছাড়ার সিঁড়ি</h3>
+      <ol class="steps">
+        <li><strong>Offline evaluation</strong>: পুরনো ডাটায় পরীক্ষা। পাস না করলে এগোবেন না। কিন্তু পাস করলেই যথেষ্ট না (তানিয়ার ঘটনা)।</li>
+        <li><strong>Shadow deployment</strong>: নতুন মডেল আসল ট্রাফিকে চলে, কিন্তু তার উত্তর ইউজারকে দেখানো হয় না, শুধু লগ হয়। Latency, error, পুরনোটার সাথে পার্থক্য দেখা যায়, কোনো ঝুঁকি ছাড়া।</li>
+        <li><strong>Canary</strong>: ১-৫% ইউজার নতুন মডেল পায়। কিছু খারাপ হলে সাথে সাথে ফেরত।</li>
+        <li><strong>A/B test</strong>: ৫০/৫০ ভাগ, কয়েক সপ্তাহ, ব্যবসার মেট্রিক তুলনা। Statistical significance দেখে সিদ্ধান্ত। একটা "guardrail metric"-ও রাখুন (যেমন আয়, ফেরত), যাতে একটা মেট্রিক বাড়াতে গিয়ে অন্যটা না ভাঙে।</li>
+        <li><strong>পূর্ণ rollout</strong>, আর পুরনো মডেল registry-তে রেখে দিন। এক ক্লিকে <strong>rollback</strong> সম্ভব হতে হবে।</li>
+      </ol>
+
+      <div class="code"><div class="code-head"><span>A/B: একই ইউজার সবসময় একই দলে</span><button class="copy">কপি</button></div><pre><span class="c-k">import</span> hashlib
+
+<span class="c-k">def</span> <span class="c-f">variant</span>(user_id: str, experiment: str, treatment_pct: int = 50) -&gt; str:
+    <span class="c-c"># hash দিয়ে ভাগ: random না, তাই একই ইউজার প্রতিবার একই মডেল দেখবে</span>
+    h = int(hashlib.md5(f<span class="c-s">"{experiment}:{user_id}"</span>.encode()).hexdigest(), 16) % 100
+    <span class="c-k">return</span> <span class="c-s">"new_model"</span> <span class="c-k">if</span> h &lt; treatment_pct <span class="c-k">else</span> <span class="c-s">"old_model"</span>
+
+<span class="c-c"># প্রতিটা prediction লগ করুন: user, variant, model_version, features, score</span>
+<span class="c-c"># পরে ক্লিক/কেনার event-এর সাথে join করে ফলাফল মাপুন</span></pre></div>
+
+      <h3>MLOps-এর টুলবক্স</h3>
+      <div class="table-wrap"><table>
+        <tr><th>কাজ</th><th>কী করে</th><th>টুলের উদাহরণ</th></tr>
+        <tr><td>Experiment tracking</td><td>কোন ডাটা, কোন সেটিং, কী ফল, সব লিখে রাখা</td><td>MLflow, Weights &amp; Biases</td></tr>
+        <tr><td>Model registry</td><td>মডেলের ভার্সন, কোনটা প্রোডাকশনে, কোনটা staging-এ</td><td>MLflow Registry, SageMaker, Vertex AI</td></tr>
+        <tr><td>Pipeline orchestration</td><td>ডাটা → training → evaluation স্বয়ংক্রিয়, নির্ধারিত সময়ে</td><td>Airflow, Kubeflow, Prefect, Dagster</td></tr>
+        <tr><td>Feature store</td><td>একই feature training আর serving-এ</td><td>Feast, Tecton</td></tr>
+        <tr><td>Model serving</td><td>মডেলকে API হিসেবে চালানো, batching, GPU</td><td>FastAPI, BentoML, TorchServe, Triton, KServe</td></tr>
+        <tr><td>Monitoring</td><td>Drift, data quality</td><td>Evidently, WhyLabs, Prometheus</td></tr>
+      </table></div>
+
+      <div class="callout solution">
+        <span class="ttl">✅ Retraining কত ঘন ঘন?</span>
+        <ul>
+          <li><strong>নির্ধারিত সময়ে</strong> (প্রতি সপ্তাহে): সহজ, অনুমানযোগ্য। বেশিরভাগ ক্ষেত্রে শুরু এখান থেকেই।</li>
+          <li><strong>Trigger-ভিত্তিক</strong>: drift বা পারফরম্যান্স সীমার নিচে নামলে।</li>
+          <li><strong>Online/continuous learning</strong>: প্রতিটা নতুন ডাটায় আপডেট। শক্তিশালী কিন্তু জটিল ও ঝুঁকিপূর্ণ (একটা খারাপ ডাটা স্রোত মডেল নষ্ট করতে পারে)।</li>
+        </ul>
+        <p>আর প্রতিটা retraining-এর পরও সেই একই সিঁড়ি: evaluation → shadow/canary → rollout। স্বয়ংক্রিয় মানে অন্ধ না।</p>
+      </div>
+    </section>

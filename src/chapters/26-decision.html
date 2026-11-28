@@ -1,0 +1,47 @@
+<section class="chapter" id="decision">
+      <div class="ch-num">অধ্যায় ২৬</div>
+      <h2>কখন কী — Decision Guide</h2>
+      <p>নিচের টেবিলটা প্রিন্ট করে দেয়ালে লাগিয়ে রাখতে পারেন। বাম পাশে <strong>লক্ষণ</strong>, ডানে <strong>ওষুধ</strong>।</p>
+
+      <div class="table-wrap"><table>
+        <tr><th>আপনি যে সমস্যা দেখছেন (লক্ষণ)</th><th>সম্ভাব্য সমাধান</th><th>আগে যা চেষ্টা করবেন</th></tr>
+        <tr><td>"আমার মেশিনে চলে, তোমারটায় না" / ডিপ্লয়ে প্রতিবার নতুন সমস্যা</td><td><strong>Docker</strong></td><td>—  (Docker সস্তা, প্রায় সবসময় লাভজনক)</td></tr>
+        <tr><td>API ধীর কারণ ইমেইল/PDF/ছবি প্রসেস হচ্ছে</td><td><strong>Queue + Worker</strong></td><td>কাজটা আসলেই ধীর কিনা মাপুন (profiling)</td></tr>
+        <tr><td>বাইরের সার্ভিস ডাউন হলে আমার ফিচারও fail</td><td><strong>Queue + Worker + Retry</strong></td><td>Timeout আর circuit breaker</td></tr>
+        <tr><td>একই ডাটা বারবার পড়ে DB-র উপর চাপ</td><td><strong>Redis cache</strong></td><td>Index ঠিক আছে? Query অপটিমাইজ?</td></tr>
+        <tr><td>Full-text / fuzzy সার্চ ধীর বা খারাপ</td><td><strong>Elasticsearch</strong></td><td>PostgreSQL full-text search + trigram index</td></tr>
+        <tr><td>প্রতিটা রেকর্ডের গঠন আলাদা</td><td><strong>MongoDB</strong> (Document DB)</td><td>PostgreSQL-এর JSONB কলাম</td></tr>
+        <tr><td>অনেক টিম একে অপরের ডিপ্লয় আটকাচ্ছে</td><td><strong>Microservice</strong></td><td>Modular Monolith — কোডের ভেতরে স্পষ্ট সীমানা</td></tr>
+        <tr><td>একটা ফিচারের ক্র্যাশে পুরো সাইট ডাউন</td><td><strong>সেই অংশকে আলাদা সার্ভিস</strong></td><td>Resource limit, bulkhead, আলাদা worker pool</td></tr>
+        <tr><td>একটা ঘটনা ৫+ সার্ভিসের জানা দরকার</td><td><strong>Kafka</strong></td><td>ছোট স্কেলে Redis Streams / RabbitMQ fanout</td></tr>
+        <tr><td>সেকেন্ডে লাখো event (ক্লিক, লোকেশন, লগ)</td><td><strong>Kafka</strong></td><td>—</td></tr>
+        <tr><td>একাধিক DB-র ডাটা সিঙ্কে রাখতে হবে</td><td><strong>Outbox / CDC + Kafka</strong></td><td>একটাই DB রাখা যায় কিনা ভাবুন</td></tr>
+        <tr><td>একটা সার্ভার ট্রাফিক সামলাতে পারছে না / সার্ভার মরলে সাইট বন্ধ</td><td><strong>Load Balancer + Horizontal scaling</strong></td><td>অ্যাপ stateless কিনা দেখুন; দ্রুত সমাধানে vertical scaling</td></tr>
+        <tr><td>ছবি/ফাইল দূরের ইউজারদের কাছে ধীরে লোড হয়</td><td><strong>CDN</strong></td><td>ছবি compress, সঠিক cache header</td></tr>
+        <tr><td>পড়ার চাপে DB ধীর</td><td><strong>Read Replica</strong></td><td>Index, query অপটিমাইজ, cache</td></tr>
+        <tr><td>লেখার চাপ বা ডাটার আকার এক মেশিনের সীমা ছাড়িয়েছে</td><td><strong>Sharding</strong></td><td>Archive, vertical scaling, সার্ভিস অনুযায়ী DB ভাগ</td></tr>
+        <tr><td>bot বা কোনো ক্লায়েন্ট অতিরিক্ত রিকোয়েস্ট পাঠাচ্ছে</td><td><strong>Rate Limiting</strong></td><td>Authentication, CAPTCHA</td></tr>
+        <tr><td>বাইরের সার্ভিস ধীর হলে আমার সিস্টেমও বসে যায়</td><td><strong>Timeout + Circuit Breaker + Bulkhead</strong></td><td>সবার আগে timeout সেট করুন</td></tr>
+        <tr><td>অনেক container হাতে চালাতে হয়, রাতে সার্ভার মরলে কাউকে জাগতে হয়</td><td><strong>Kubernetes</strong></td><td>ECS, Cloud Run, Render-এর মতো managed প্ল্যাটফর্ম</td></tr>
+        <tr><td>বাগ কোন সার্ভিসে, কেউ খুঁজে পায় না</td><td><strong>Observability</strong> (logs + metrics + traces)</td><td>অন্তত structured log আর traceId</td></tr>
+        <tr><td>OTP, leaderboard, কাছের রাইডার, কুপন lock</td><td><strong>Redis</strong>-এর সঠিক data structure</td><td>DB-তে TTL কলাম + index</td></tr>
+        <tr><td>মেসেজ ধরন অনুযায়ী জটিল routing, priority, ack দরকার</td><td><strong>RabbitMQ</strong></td><td>Redis queue (সহজ ক্ষেত্রে)</td></tr>
+        <tr><td>অ্যাপ একটা CPU core-এই আটকে, ভারী কাজে সব রিকোয়েস্ট থেমে যায়</td><td><strong>Worker thread / একাধিক process</strong></td><td>কাজটা CPU-bound না I/O-bound, আগে মাপুন</td></tr>
+        <tr><td>স্টক মাইনাসে, টাকা দুইবার কাটা</td><td><strong>Atomic update / lock / idempotency</strong></td><td>"পড়ো-যাচাই-লেখো" এক query-তে</td></tr>
+        <tr><td>Container হঠাৎ মরে, exit code 137</td><td><strong>Memory leak খোঁজা + সঠিক memory limit</strong></td><td>Memory metric ড্যাশবোর্ডে আনুন</td></tr>
+        <tr><td>ব্যক্তিগত সাজেশন দরকার, কিন্তু ডাটা কম</td><td><strong>ML recommendation</strong> (পরে)</td><td>"সবচেয়ে জনপ্রিয়" তালিকা = baseline</td></tr>
+        <tr><td>মডেল আগে ভালো ছিলো, এখন খারাপ, কোনো error নেই</td><td><strong>Drift monitoring + retraining</strong></td><td>Feature-এর null rate আর বণ্টন দেখুন</td></tr>
+        <tr><td>কোম্পানির নিজস্ব তথ্য দিয়ে প্রশ্নের উত্তর দিতে হবে</td><td><strong>LLM + RAG + tool</strong></td><td>ভালো FAQ সার্চ</td></tr>
+        <tr><td>নেটওয়ার্ক কাটলে ভুল ডাটা দেখানো ভালো, নাকি সেবা বন্ধ রাখা?</td><td><strong>CAP অনুযায়ী ফিচারভিত্তিক সিদ্ধান্ত</strong></td><td>ব্যবসার মানুষদের জিজ্ঞেস করুন: কোনটার খরচ বেশি?</td></tr>
+      </table></div>
+
+      <h3>স্কেল অনুযায়ী মোটামুটি রোডম্যাপ</h3>
+      <div class="table-wrap"><table>
+        <tr><th>পর্যায়</th><th>ইউজার / টিম</th><th>আর্কিটেকচার</th></tr>
+        <tr><td>🌱 শুরু</td><td>শ'খানেক ইউজার, ১-৩ জন ডেভ</td><td>Monolith + একটা PostgreSQL + Docker</td></tr>
+        <tr><td>🌿 বাড়ছে</td><td>হাজারো ইউজার, ৩-১০ জন</td><td>+ Redis cache + Queue/Worker + Read replica</td></tr>
+        <tr><td>🌳 বড়</td><td>লাখো ইউজার, ১০-৪০ জন, কয়েকটা টিম</td><td>Modular Monolith → ২-৫টা মূল সার্ভিস আলাদা, + Search engine</td></tr>
+        <tr><td>🏙️ অনেক বড়</td><td>মিলিয়ন ইউজার, ৫০+ জন, অনেক টিম</td><td>Microservices + Kafka + Polyglot DB + Kubernetes + Observability</td></tr>
+      </table></div>
+      <p class="en">এগুলো কঠোর নিয়ম না, দিকনির্দেশনা। আসল সংখ্যা নির্ভর করে আপনার ডাটা, ট্রাফিক প্যাটার্ন আর টিমের অভিজ্ঞতার উপর।</p>
+    </section>
