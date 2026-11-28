@@ -47,6 +47,7 @@
   <nav class="toc" id="toc">
     <h4>সূচিপত্র</h4>
     <ol>
+      <li class="toc-part">পর্ব ১: ভিত্তি</li>
       <li><a href="#intro">০. কেন Case-based চিন্তা?</a></li>
       <li><a href="#monolith">১. শুরু: একটা সার্ভার, একটা স্বপ্ন</a></li>
       <li><a href="#docker">২. Docker: "আমার মেশিনে তো চলে!"</a></li>
@@ -54,11 +55,20 @@
       <li><a href="#microservice">৪. Microservice: ঈদের সেলে ধস</a></li>
       <li><a href="#database">৫. Multiple Database: সবার আলমারি এক না</a></li>
       <li><a href="#kafka">৬. Kafka: শহরের ডাকঘর</a></li>
-      <li><a href="#together">৭. সব মিলিয়ে: একটা অর্ডারের যাত্রা</a></li>
-      <li><a href="#decision">৮. কখন কী — Decision Guide</a></li>
-      <li><a href="#cases">৯. Case Study প্রশ্ন ও উত্তর</a></li>
-      <li><a href="#mistakes">১০. সাধারণ ভুলগুলো</a></li>
-      <li><a href="#glossary">১১. শব্দকোষ</a></li>
+      <li class="toc-part">পর্ব ২: স্কেল ও টিকে থাকা</li>
+      <li><a href="#loadbalancer">৭. Load Balancer: টোকেন মেশিন</a></li>
+      <li><a href="#caching">৮. Caching ও CDN: ফ্রিজ</a></li>
+      <li><a href="#scaling-db">৯. Replication ও Sharding</a></li>
+      <li><a href="#resilience">১০. Rate Limit ও Circuit Breaker</a></li>
+      <li><a href="#kubernetes">১১. Kubernetes: ফ্লোর ম্যানেজার</a></li>
+      <li><a href="#observability">১২. Observability: ডাক্তারি পরীক্ষা</a></li>
+      <li><a href="#cap">১৩. CAP Theorem: শেষ জামদানি</a></li>
+      <li class="toc-part">পর্ব ৩: অনুশীলন</li>
+      <li><a href="#together">১৪. সব মিলিয়ে: একটা অর্ডারের যাত্রা</a></li>
+      <li><a href="#decision">১৫. কখন কী: Decision Guide</a></li>
+      <li><a href="#cases">১৬. Case Study প্রশ্ন ও উত্তর</a></li>
+      <li><a href="#mistakes">১৭. সাধারণ ভুলগুলো</a></li>
+      <li><a href="#glossary">১৮. শব্দকোষ</a></li>
     </ol>
   </nav>
 
@@ -70,7 +80,9 @@
       <p class="lead">Docker, Kafka, Worker, Multiple Database আর Microservice — এগুলো কী, সেটা মুখস্থ করা সহজ। কঠিন হলো বোঝা <strong>কখন</strong> লাগবে, আর <strong>কখন লাগবে না</strong>। চলুন রহিমের অনলাইন দোকান "হাটবাজার"-এর গল্পের সাথে সাথে শিখি।</p>
       <div class="chips">
         <span class="chip">Docker</span><span class="chip">Worker / Queue</span><span class="chip">Microservice</span>
-        <span class="chip">Multiple Database</span><span class="chip">Kafka</span><span class="chip">Case Study</span>
+        <span class="chip">Multiple Database</span><span class="chip">Kafka</span><span class="chip">Load Balancer</span><span class="chip">Caching / CDN</span>
+        <span class="chip">Replication / Sharding</span><span class="chip">Rate Limit / Circuit Breaker</span><span class="chip">Kubernetes</span>
+        <span class="chip">Observability</span><span class="chip">CAP Theorem</span><span class="chip">১০টা Case Study</span>
       </div>
     </div>
 
@@ -684,9 +696,573 @@ app.post(<span class="c-s">"/orders"</span>, <span class="c-k">async</span> (req
       </div>
     </section>
 
+    <!-- ================= PART 2 BANNER ================= -->
+    <div class="part-banner">
+      <div class="ch-num">পর্ব ২</div>
+      <h2>স্কেল আর টিকে থাকা: যখন হাটবাজার অনেক বড়</h2>
+      <p>প্রথম পর্বে আমরা দেখেছি সিস্টেমকে কীভাবে ভাগ করতে হয়। এই পর্বে দেখবো অনেক বড় হওয়ার পরের সমস্যা: হঠাৎ ভিড়, ডাটাবেসের সীমা, সার্ভার মরে যাওয়া, বাগ খুঁজে না পাওয়া। আর নেটওয়ার্ক ভেঙে গেলে কোন ডাটা বিশ্বাস করবেন, সেই প্রশ্নও।</p>
+    </div>
+
+    <!-- ================= LOAD BALANCER ================= -->
+    <section class="chapter" id="loadbalancer">
+      <div class="ch-num">অধ্যায় ৭</div>
+      <h2>Load Balancer: ব্যাংকের টোকেন মেশিন</h2>
+
+      <div class="story">
+        <p>পহেলা বৈশাখের সেল। সকাল ৯টায় ট্রাফিক স্বাভাবিকের ২০ গুণ। Order সার্ভিস চলছে একটা সার্ভারে, CPU ১০০%, পেজ লোড হতে ১৫ সেকেন্ড।</p>
+        <p>করিমের প্রথম বুদ্ধি: <em>"বড় সার্ভার কিনি!"</em> ৮ কোর থেকে ৬৪ কোর। কাজ হলো, কিন্তু মাসিক বিল ৮ গুণ। তারপর এক রাতে সেই "দানব" সার্ভারের হার্ডডিস্ক নষ্ট হলো। পুরো অর্ডার সিস্টেম ৩ ঘণ্টা বন্ধ, কারণ সার্ভার ছিলো <strong>একটাই</strong>।</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">🏦 উপমা: ব্যাংকের কাউন্টার আর টোকেন মেশিন</span>
+        <p>পুরনো দিনে ব্যাংকে একজন ক্যাশিয়ার থাকতেন, সামনে লম্বা লাইন। তিনি অসুস্থ হলে ব্যাংকের লেনদেন বন্ধ। এখন ব্যাংকে ৬টা কাউন্টার, আর ঢুকলেই একটা <strong>টোকেন মেশিন</strong> বলে দেয় "৩ নম্বর কাউন্টারে যান"। কোনো কাউন্টার বন্ধ থাকলে মেশিন সেখানে কাউকে পাঠায় না।</p>
+        <p>টোকেন মেশিন = <strong>Load Balancer</strong>। কাউন্টার = একই অ্যাপের অনেকগুলো কপি (instance)।</p>
+      </div>
+
+      <h3>দুই ধরনের স্কেলিং</h3>
+      <div class="table-wrap"><table>
+        <tr><th></th><th>Vertical Scaling (Scale Up)</th><th>Horizontal Scaling (Scale Out)</th></tr>
+        <tr><td>কী করে</td><td>একটা সার্ভারকে বড় করা (বেশি CPU/RAM)</td><td>অনেকগুলো ছোট সার্ভার যোগ করা</td></tr>
+        <tr><td>সুবিধা</td><td>কোড বদলাতে হয় না, সহজ</td><td>প্রায় সীমাহীন; একটা মরলেও বাকিরা চলে</td></tr>
+        <tr><td>অসুবিধা</td><td>একটা সীমা আছে; দাম লাফিয়ে বাড়ে; Single Point of Failure</td><td>অ্যাপকে <strong>stateless</strong> হতে হবে; Load Balancer লাগে</td></tr>
+        <tr><td>কখন</td><td>ডাটাবেস, শুরুর দিকে, দ্রুত সমাধান</td><td>ওয়েব/API সার্ভার, worker</td></tr>
+      </table></div>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 760 240" role="img" aria-label="Load balancer distributing to servers">
+          <rect class="box-blue" x="14" y="92" width="120" height="56" rx="10"/>
+          <text x="74" y="125" text-anchor="middle" class="label">👥 ইউজার</text>
+          <line class="arrow" x1="134" y1="120" x2="216" y2="120" marker-end="url(#arr)"/>
+          <rect class="box-accent" x="220" y="86" width="160" height="68" rx="10"/>
+          <text x="300" y="114" text-anchor="middle" class="label">⚖️ Load Balancer</text>
+          <text x="300" y="135" text-anchor="middle" class="small">Nginx / AWS ALB</text>
+          <line class="arrow" x1="380" y1="120" x2="476" y2="40" marker-end="url(#arr)"/>
+          <line class="arrow" x1="380" y1="120" x2="476" y2="120" marker-end="url(#arr)"/>
+          <line class="arrow dash" x1="380" y1="120" x2="476" y2="200" marker-end="url(#arr)"/>
+          <rect class="box-purple" x="480" y="16" width="150" height="48" rx="9"/><text x="555" y="45" text-anchor="middle" class="label">Server ১ ✅</text>
+          <rect class="box-purple" x="480" y="96" width="150" height="48" rx="9"/><text x="555" y="125" text-anchor="middle" class="label">Server ২ ✅</text>
+          <rect class="box-red" x="480" y="176" width="150" height="48" rx="9"/><text x="555" y="205" text-anchor="middle" class="label">Server ৩ ❌</text>
+          <text x="640" y="196" class="tiny">health check fail</text>
+          <text x="640" y="212" class="tiny">→ ট্রাফিক বন্ধ</text>
+          <line class="arrow" x1="630" y1="40" x2="700" y2="100" marker-end="url(#arr)"/>
+          <line class="arrow" x1="630" y1="120" x2="700" y2="120" marker-end="url(#arr)"/>
+          <rect class="box-amber" x="680" y="104" width="70" height="40" rx="8"/><text x="715" y="129" text-anchor="middle" class="tiny" style="fill:var(--text)">Redis</text>
+        </svg>
+        <figcaption>চিত্র ৭: Load Balancer সুস্থ সার্ভারে ট্রাফিক পাঠায়। Session থাকে Redis-এ, তাই যেকোনো সার্ভার যেকোনো ইউজারকে সামলাতে পারে।</figcaption>
+      </figure>
+
+      <div class="callout problem">
+        <span class="ttl">⚠️ সবচেয়ে বড় ফাঁদ: State সার্ভারের ভেতরে রাখা</span>
+        <p>রহিম ৩টা সার্ভার চালু করার পর কাস্টমাররা অভিযোগ করলো, "বারবার লগআউট হয়ে যাচ্ছি, কার্ট খালি হয়ে যাচ্ছে!" কারণ লগইন session আর কার্ট ছিলো সার্ভারের <strong>মেমোরিতে</strong>। প্রথম রিকোয়েস্ট গেলো Server ১-এ, পরেরটা Server ২-এ, আর Server ২ তাকে চেনে না।</p>
+        <p><strong>সমাধান:</strong> সার্ভারকে <strong>stateless</strong> রাখুন। Session রাখুন Redis-এ বা JWT token-এ, ফাইল রাখুন S3-এ। তাহলে সার্ভার যেকোনো সময় যোগ বা বাদ দেওয়া যায়। (Sticky session দিয়ে আপাতত চালানো যায়, কিন্তু সার্ভার মরলে সেই ইউজারদের session চলে যায়, আর লোড সমানভাবে ভাগ হয় না।)</p>
+      </div>
+
+      <h3>ট্রাফিক ভাগ করার নিয়ম (Algorithm)</h3>
+      <ul>
+        <li><strong>Round Robin</strong>: পালাক্রমে ১, ২, ৩, ১, ২, ৩... সবচেয়ে সহজ।</li>
+        <li><strong>Least Connections</strong>: যার হাতে এখন সবচেয়ে কম কাজ, তাকে দাও। রিকোয়েস্টে সময় কম-বেশি লাগলে ভালো।</li>
+        <li><strong>Weighted</strong>: বড় সার্ভার বেশি ভাগ পায়।</li>
+        <li><strong>IP Hash / Consistent Hash</strong>: একই ইউজার সবসময় একই সার্ভারে যায়। Cache-এর জন্য কাজে লাগে।</li>
+      </ul>
+      <p><strong>L4 বনাম L7:</strong> L4 Load Balancer শুধু IP/port দেখে, খুব দ্রুত। L7 HTTP দেখে, তাই URL দেখে পাঠাতে পারে (যেমন <code class="inline">/api/search</code> → Search সার্ভিস, <code class="inline">/api/orders</code> → Order সার্ভিস)। API Gateway মূলত একটা স্মার্ট L7 Load Balancer।</p>
+
+      <div class="code"><div class="code-head"><span>nginx.conf</span><button class="copy">কপি</button></div><pre>upstream order_service {
+    least_conn;                          <span class="c-c"># যার কাজ কম তাকে দাও</span>
+    server order1:3000 max_fails=3 fail_timeout=30s;
+    server order2:3000 max_fails=3 fail_timeout=30s;
+    server order3:3000 max_fails=3 fail_timeout=30s;
+}
+
+server {
+    listen 80;
+    location /api/orders/ {
+        proxy_pass http://order_service;
+        proxy_connect_timeout 2s;        <span class="c-c"># অপেক্ষার সীমা রাখুন</span>
+        proxy_read_timeout 10s;
+    }
+}</pre></div>
+
+      <div class="split">
+        <div class="yes">
+          <h4>✅ কখন Load Balancer</h4>
+          <ul>
+            <li>একটা সার্ভার আর ট্রাফিক সামলাতে পারছে না</li>
+            <li>High Availability দরকার, একটা সার্ভার মরলেও সাইট চলবে</li>
+            <li>ডাউনটাইম ছাড়া ডিপ্লয় (rolling deploy) করতে চান</li>
+            <li>HTTPS (SSL) এক জায়গায় সামলাতে চান</li>
+          </ul>
+        </div>
+        <div class="no">
+          <h4>❌ কখন হয়তো লাগবে না</h4>
+          <ul>
+            <li>ট্রাফিক কম, কিছুক্ষণ ডাউন থাকলে ক্ষতি নেই (ইন্টারনাল টুল)</li>
+            <li>Serverless / PaaS (Vercel, Cloud Run, Heroku) নিজেই সামলায়</li>
+            <li>অ্যাপ এখনো stateful, আগে সেটা ঠিক করুন</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CACHING ================= -->
+    <section class="chapter" id="caching">
+      <div class="ch-num">অধ্যায় ৮</div>
+      <h2>Caching ও CDN: রান্নাঘরের ফ্রিজ</h2>
+
+      <div class="story">
+        <p>হাটবাজার আগেই Redis cache বসিয়েছিলো (অধ্যায় ৫)। কিন্তু এখন নতুন দুই সমস্যা।</p>
+        <p><strong>সমস্যা ১:</strong> একটা শাড়ির দাম ২,৫০০ থেকে ১,৮০০ করা হলো। কিন্তু সাইটে এক ঘণ্টা পুরনো দাম দেখালো, কারণ cache-এর মেয়াদ (TTL) ছিলো ১ ঘণ্টা। কাস্টমাররা রেগে ফেসবুকে পোস্ট দিলো।</p>
+        <p><strong>সমস্যা ২:</strong> রাত ১২টায় ফ্ল্যাশ সেল শুরু, আর ঠিক তখনই হোমপেজের cache-এর মেয়াদ শেষ। ৫০,০০০ রিকোয়েস্ট একসাথে দেখলো "cache-এ নেই", আর সবাই একসাথে ডাটাবেসে গেলো। ডাটাবেস ডাউন। একে বলে <strong>Cache Stampede</strong> (বা Thundering Herd)।</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">🧊 উপমা: ফ্রিজ, পাড়ার দোকান আর কারওয়ান বাজার</span>
+        <p>প্রতিবার চা বানাতে কারওয়ান বাজারে গিয়ে দুধ আনেন না। দুধ থাকে <strong>ফ্রিজে</strong> (Cache, মিলিসেকেন্ডে পাওয়া যায়)। ফ্রিজে না থাকলে বাজারে যান (Database), এনে ফ্রিজে রাখেন। কিন্তু ফ্রিজের দুধ বেশিদিন রাখলে নষ্ট হয়, সেটাই <strong>TTL</strong> আর <strong>stale data</strong> সমস্যা।</p>
+        <p>আর <strong>CDN</strong> হলো পাড়ায় পাড়ায় দোকান। ছবি, CSS, ভিডিও ঢাকার মূল সার্ভার থেকে না এনে আপনার কাছের শহরের সার্ভার থেকে আসে। সিলেটের ফারহানা আপা ছবি পান সিলেটের কাছের CDN থেকে।</p>
+      </div>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 760 210" role="img" aria-label="Cache-aside pattern">
+          <rect class="box-accent" x="20" y="76" width="140" height="58" rx="10"/>
+          <text x="90" y="110" text-anchor="middle" class="label">অ্যাপ সার্ভার</text>
+          <line class="arrow" x1="160" y1="90" x2="300" y2="50" marker-end="url(#arr)"/>
+          <text x="220" y="56" text-anchor="middle" class="tiny">① cache-এ আছে?</text>
+          <rect class="box-amber" x="304" y="20" width="150" height="56" rx="10"/>
+          <text x="379" y="46" text-anchor="middle" class="label">⚡ Redis</text>
+          <text x="379" y="64" text-anchor="middle" class="tiny">~১ ms</text>
+          <line class="arrow-accent" x1="304" y1="62" x2="164" y2="100" marker-end="url(#arrA)"/>
+          <text x="250" y="98" text-anchor="middle" class="tiny">② HIT → ফেরত</text>
+          <line class="arrow dash" x1="160" y1="125" x2="300" y2="165" marker-end="url(#arr)"/>
+          <text x="220" y="172" text-anchor="middle" class="tiny">③ MISS → DB থেকে আনো</text>
+          <rect class="box-blue" x="304" y="136" width="150" height="56" rx="10"/>
+          <text x="379" y="162" text-anchor="middle" class="label">🗄 Database</text>
+          <text x="379" y="180" text-anchor="middle" class="tiny">~২০-২০০ ms</text>
+          <line class="arrow dash" x1="454" y1="164" x2="520" y2="164"/>
+          <line class="arrow dash" x1="520" y1="164" x2="520" y2="48"/>
+          <line class="arrow dash" x1="520" y1="48" x2="458" y2="48" marker-end="url(#arr)"/>
+          <text x="530" y="110" class="tiny">④ cache-এ রেখে দাও (TTL সহ)</text>
+        </svg>
+        <figcaption>চিত্র ৮: Cache-Aside (Lazy Loading): সবচেয়ে প্রচলিত caching প্যাটার্ন।</figcaption>
+      </figure>
+
+      <div class="code"><div class="code-head"><span>cache-aside.js</span><button class="copy">কপি</button></div><pre><span class="c-k">async function</span> <span class="c-f">getProduct</span>(id) {
+  <span class="c-k">const</span> key = <span class="c-s">`product:${id}`</span>;
+  <span class="c-k">const</span> cached = <span class="c-k">await</span> redis.get(key);
+  <span class="c-k">if</span> (cached) <span class="c-k">return</span> JSON.parse(cached);           <span class="c-c">// HIT</span>
+
+  <span class="c-k">const</span> product = <span class="c-k">await</span> db.products.find(id);    <span class="c-c">// MISS</span>
+  <span class="c-c">// TTL-এ একটু random যোগ করি, যাতে সব key একসাথে expire না হয়</span>
+  <span class="c-k">const</span> ttl = 600 + Math.floor(Math.random() * 120);
+  <span class="c-k">await</span> redis.set(key, JSON.stringify(product), <span class="c-s">"EX"</span>, ttl);
+  <span class="c-k">return</span> product;
+}
+
+<span class="c-c">// দাম বদলালে: আগে DB আপডেট, তারপর cache মুছে দাও</span>
+<span class="c-k">async function</span> <span class="c-f">updatePrice</span>(id, price) {
+  <span class="c-k">await</span> db.products.update(id, { price });
+  <span class="c-k">await</span> redis.del(<span class="c-s">`product:${id}`</span>);   <span class="c-c">// পরের রিকোয়েস্ট নতুন দাম আনবে</span>
+}</pre></div>
+
+      <h3>Caching কৌশলগুলো</h3>
+      <div class="table-wrap"><table>
+        <tr><th>কৌশল</th><th>কীভাবে কাজ করে</th><th>কখন ভালো</th></tr>
+        <tr><td><strong>Cache-Aside</strong></td><td>অ্যাপ নিজে cache দেখে, না পেলে DB থেকে এনে রাখে</td><td>বেশিরভাগ ক্ষেত্রে, সাধারণ পছন্দ</td></tr>
+        <tr><td><strong>Write-Through</strong></td><td>লেখার সময় DB আর cache দুই জায়গাতেই লেখে</td><td>লেখার পরপরই পড়া হয় এমন ডাটা</td></tr>
+        <tr><td><strong>Write-Behind</strong></td><td>আগে cache-এ লেখে, পরে ধীরে DB-তে</td><td>খুব বেশি লেখা (view count, like), কিছু হারালে সমস্যা নেই এমন ডাটা</td></tr>
+        <tr><td><strong>CDN</strong></td><td>static ফাইল ইউজারের কাছের সার্ভারে রাখে</td><td>ছবি, ভিডিও, JS/CSS, এমনকি পাবলিক API রেসপন্স</td></tr>
+      </table></div>
+
+      <div class="callout tip">
+        <span class="ttl">🔑 Cache Stampede ঠেকানোর উপায়</span>
+        <ul>
+          <li><strong>TTL jitter</strong>: মেয়াদে একটু random সময় যোগ করুন, যাতে সব key একসাথে expire না হয়।</li>
+          <li><strong>Lock / Single-flight</strong>: cache miss হলে শুধু <em>একজন</em> DB-তে যাবে, বাকিরা কয়েক ms অপেক্ষা করে তার আনা ফল নেবে।</li>
+          <li><strong>Pre-warming</strong>: ফ্ল্যাশ সেলের আগেই জরুরি ডাটা cache-এ ভরে রাখুন।</li>
+          <li><strong>Stale-while-revalidate</strong>: মেয়াদ শেষ হলেও পুরনোটা দেখাতে থাকুন, আর পেছনে নতুনটা আনুন।</li>
+        </ul>
+      </div>
+
+      <div class="split">
+        <div class="yes">
+          <h4>✅ কী cache করবেন</h4>
+          <ul>
+            <li>অনেক বেশি পড়া হয়, কম বদলায়: প্রোডাক্ট পেজ, ক্যাটাগরি, হোমপেজ</li>
+            <li>হিসাব করতে সময় লাগে: রিপোর্ট, রেকমেন্ডেশন</li>
+            <li>Session, rate-limit কাউন্টার</li>
+            <li>ছবি ও static ফাইল (CDN-এ)</li>
+          </ul>
+        </div>
+        <div class="no">
+          <h4>❌ কী cache করবেন না (বা খুব সাবধানে)</h4>
+          <ul>
+            <li>ব্যাংক ব্যালেন্স, স্টকের চূড়ান্ত হিসাব, চেকআউটের দাম</li>
+            <li>প্রতিটা ইউজারের জন্য আলাদা আর কম পড়া হয় এমন ডাটা (hit rate কম হবে)</li>
+            <li>গোপন ডাটা পাবলিক CDN-এ</li>
+          </ul>
+        </div>
+      </div>
+      <p class="en">"There are only two hard things in Computer Science: cache invalidation and naming things." (Phil Karlton). Cache বসানো সহজ, ঠিক সময়ে মুছে ফেলাই কঠিন।</p>
+    </section>
+
+    <!-- ================= REPLICATION & SHARDING ================= -->
+    <section class="chapter" id="scaling-db">
+      <div class="ch-num">অধ্যায় ৯</div>
+      <h2>Replication ও Sharding: খাতার ফটোকপি আর জেলাভিত্তিক খাতা</h2>
+
+      <div class="story">
+        <p>Order ডাটাবেস এখন ২ টেরাবাইট। ৯০% রিকোয়েস্ট শুধু <em>পড়ে</em> ("আমার অর্ডারগুলো দেখাও", রিপোর্ট, অ্যাডমিন প্যানেল), আর তাতেই ডাটাবেস হাঁপিয়ে যাচ্ছে।</p>
+        <p>নাদিয়া ৩টা <strong>Read Replica</strong> বসালো। পড়ার চাপ কমলো। কিন্তু পরদিন অভিযোগ: <em>"অর্ডার দিলাম, কিন্তু 'আমার অর্ডার' পেজে দেখাচ্ছে না!"</em> ২ সেকেন্ড পরে রিফ্রেশ করলে দেখায়। কেন?</p>
+        <p>এক বছর পর আরো বড় সমস্যা: এখন <em>লেখার</em> চাপও এত বেশি যে একটা Primary ডাটাবেস আর পারছে না।</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">📒 উপমা: হেড অফিসের খাতা</span>
+        <p><strong>Replication</strong>: হেড অফিসে একটা মূল খাতা (Primary)। প্রতিটা ব্রাঞ্চে তার ফটোকপি (Replica)। হিসাব <em>দেখতে</em> চাইলে কাছের ব্রাঞ্চে যান। কিন্তু নতুন এন্ট্রি <em>লিখতে</em> হলে হেড অফিসে যেতে হবে। ফটোকপি ব্রাঞ্চে পৌঁছাতে কিছুটা দেরি হয়, এটাই <strong>Replication Lag</strong>।</p>
+        <p><strong>Sharding</strong>: খাতা এত মোটা হয়ে গেলো যে একজন আর সামলাতে পারে না। তাই জেলা অনুযায়ী আলাদা খাতা: ঢাকার কাস্টমার এক খাতায়, চট্টগ্রামের আরেক খাতায়। প্রতিটা খাতা আলাদা কেরানি (সার্ভার) রাখে।</p>
+      </div>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 760 230" role="img" aria-label="Replication and sharding">
+          <text x="180" y="20" text-anchor="middle" class="label">Replication</text>
+          <rect class="box-accent" x="110" y="34" width="140" height="50" rx="9"/>
+          <text x="180" y="57" text-anchor="middle" class="label">Primary</text>
+          <text x="180" y="75" text-anchor="middle" class="tiny">সব লেখা এখানে</text>
+          <line class="arrow dash" x1="150" y1="84" x2="60" y2="150" marker-end="url(#arr)"/>
+          <line class="arrow dash" x1="180" y1="84" x2="180" y2="150" marker-end="url(#arr)"/>
+          <line class="arrow dash" x1="210" y1="84" x2="300" y2="150" marker-end="url(#arr)"/>
+          <text x="255" y="118" class="tiny">কপি (lag)</text>
+          <rect class="box-blue" x="10" y="154" width="100" height="44" rx="8"/><text x="60" y="181" text-anchor="middle">Replica ১</text>
+          <rect class="box-blue" x="130" y="154" width="100" height="44" rx="8"/><text x="180" y="181" text-anchor="middle">Replica ২</text>
+          <rect class="box-blue" x="250" y="154" width="100" height="44" rx="8"/><text x="300" y="181" text-anchor="middle">Replica ৩</text>
+          <text x="180" y="220" text-anchor="middle" class="small">শুধু পড়া এখানে</text>
+
+          <line x1="390" y1="10" x2="390" y2="220" stroke="var(--line)" stroke-width="1.5"/>
+
+          <text x="575" y="20" text-anchor="middle" class="label">Sharding (key = customerId)</text>
+          <rect class="box-accent" x="490" y="34" width="170" height="50" rx="9"/>
+          <text x="575" y="57" text-anchor="middle" class="label">Router</text>
+          <text x="575" y="75" text-anchor="middle" class="tiny">hash(customerId) % 3</text>
+          <line class="arrow" x1="530" y1="84" x2="460" y2="150" marker-end="url(#arr)"/>
+          <line class="arrow" x1="575" y1="84" x2="575" y2="150" marker-end="url(#arr)"/>
+          <line class="arrow" x1="620" y1="84" x2="690" y2="150" marker-end="url(#arr)"/>
+          <rect class="box-amber" x="410" y="154" width="100" height="44" rx="8"/><text x="460" y="181" text-anchor="middle">Shard A</text>
+          <rect class="box-amber" x="525" y="154" width="100" height="44" rx="8"/><text x="575" y="181" text-anchor="middle">Shard B</text>
+          <rect class="box-amber" x="640" y="154" width="100" height="44" rx="8"/><text x="690" y="181" text-anchor="middle">Shard C</text>
+          <text x="575" y="220" text-anchor="middle" class="small">প্রতিটা shard-এ ডাটার আলাদা অংশ</text>
+        </svg>
+        <figcaption>চিত্র ৯: বামে Replication (একই ডাটার কপি, পড়ার চাপ ভাগ)। ডানে Sharding (ডাটা ভাগ, লেখার চাপও ভাগ)।</figcaption>
+      </figure>
+
+      <div class="callout solution">
+        <span class="ttl">✅ "আমার অর্ডার দেখাচ্ছে না" সমস্যার সমাধান: Read-Your-Writes</span>
+        <p>অর্ডার লেখা হলো Primary-তে, কিন্তু "আমার অর্ডার" পড়া হলো Replica থেকে, যেখানে কপি তখনো পৌঁছায়নি। সমাধান: যে ইউজার এইমাত্র কিছু লিখেছে, তার পরের কয়েক সেকেন্ডের রিকোয়েস্ট Primary থেকে পড়ুন। অথবা জরুরি পেজ (অর্ডার কনফার্মেশন) সবসময় Primary থেকে পড়ুন। বাকি রিপোর্ট, অ্যানালিটিক্স Replica থেকে।</p>
+      </div>
+
+      <h3>Sharding-এর কঠিন দিকগুলো</h3>
+      <ul>
+        <li><strong>Shard key বাছাই</strong> সবচেয়ে গুরুত্বপূর্ণ সিদ্ধান্ত। <code class="inline">customerId</code> দিলে একজন কাস্টমারের সব অর্ডার এক জায়গায় থাকে, ভালো। কিন্তু "আজকের সব অর্ডার" খুঁজতে সব shard-এ query করতে হবে।</li>
+        <li><strong>Hot Shard</strong>: জেলা দিয়ে ভাগ করলে ঢাকার shard-এ ৬০% লোড, বাকিরা বসে থাকবে। হাটবাজারে একটা বড় সেলার এক shard-কে একাই গরম করে ফেলেছিলো।</li>
+        <li><strong>Cross-shard join ও transaction</strong> প্রায় অসম্ভব বা খুব ধীর।</li>
+        <li><strong>Resharding</strong>: ৩ থেকে ৬ shard করলে ডাটা সরাতে হয়। <strong>Consistent Hashing</strong> এই সরানোর পরিমাণ কমায়।</li>
+      </ul>
+
+      <div class="callout problem">
+        <span class="ttl">⚠️ Sharding শেষ অস্ত্র, প্রথম না</span>
+        <p>Sharding-এর আগে এই ক্রমে চেষ্টা করুন: <strong>Index ঠিক করা → Query অপটিমাইজ → Cache → Read Replica → Vertical scaling → পুরনো ডাটা archive → Microservice অনুযায়ী DB আলাদা → তারপর Sharding</strong>। একটা ভালোভাবে টিউন করা PostgreSQL অনেক টেরাবাইট ডাটা আর হাজারো query/সেকেন্ড সামলাতে পারে। আর CockroachDB, Vitess, Citus, DynamoDB-র মতো টুল sharding নিজেরা সামলায়, নিজে বানানোর আগে এগুলো দেখুন।</p>
+      </div>
+
+      <div class="split">
+        <div class="yes">
+          <h4>✅ Read Replica কখন</h4>
+          <ul>
+            <li>পড়ার চাপ লেখার চেয়ে অনেক বেশি</li>
+            <li>ভারী রিপোর্ট মূল DB-কে ধীর করছে</li>
+            <li>Primary মরলে দ্রুত failover দরকার</li>
+          </ul>
+        </div>
+        <div class="no">
+          <h4>✅ Sharding কখন</h4>
+          <ul>
+            <li>লেখার চাপ একটা মেশিনের সীমা ছাড়িয়েছে</li>
+            <li>ডাটা একটা মেশিনের ডিস্কে আঁটছে না</li>
+            <li>উপরের সব সহজ উপায় শেষ</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= RESILIENCE ================= -->
+    <section class="chapter" id="resilience">
+      <div class="ch-num">অধ্যায় ১০</div>
+      <h2>Rate Limiting ও Circuit Breaker: বাসার ফিউজ</h2>
+
+      <div class="story">
+        <p><strong>ঘটনা ১:</strong> এক প্রতিযোগী কোম্পানির bot সেকেন্ডে ১০,০০০ রিকোয়েস্ট পাঠিয়ে হাটবাজারের সব দাম কপি করছে। আসল কাস্টমাররা সাইট খুলতে পারছে না।</p>
+        <p><strong>ঘটনা ২ (আরো ভয়ংকর):</strong> বাইরের পেমেন্ট গেটওয়ে ধীর হয়ে গেলো, প্রতিটা উত্তরে ৩০ সেকেন্ড। Order সার্ভিস প্রতিটা রিকোয়েস্টে ধৈর্য ধরে অপেক্ষা করছে। ২ মিনিটের মধ্যে Order সার্ভিসের সব connection আটকে গেলো, তাই যাদের পেমেন্ট লাগে না (অর্ডার ট্র্যাকিং) তারাও আর কিছু পাচ্ছে না। তারপর Gateway-ও আটকে গেলো। একটা বাইরের সার্ভিসের ধীরগতিতে পুরো হাটবাজার বসে গেলো। একে বলে <strong>Cascading Failure</strong>।</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">🔌 উপমা: টোল প্লাজা আর বাসার সার্কিট ব্রেকার</span>
+        <p><strong>Rate Limiter</strong> = সেতুর টোল প্লাজা। প্রতি মিনিটে নির্দিষ্ট সংখ্যক গাড়ি ঢুকতে দেয়, যাতে সেতুতে জ্যাম না হয়।</p>
+        <p><strong>Circuit Breaker</strong> = বাসার মেইন সুইচের পাশের সার্কিট ব্রেকার (ফিউজ)। কোনো লাইনে শর্ট সার্কিট হলে সাথে সাথে সেই লাইন কেটে দেয়, যাতে পুরো বাসায় আগুন না লাগে। একটু পরে আবার চালু করে দেখেন, ঠিক হয়েছে কিনা।</p>
+      </div>
+
+      <h3>Rate Limiting: Token Bucket পদ্ধতি</h3>
+      <p>প্রতিটা ইউজারের একটা বালতি আছে, তাতে সর্বোচ্চ ১০০টা টোকেন। প্রতিটা রিকোয়েস্টে একটা টোকেন খরচ হয়। প্রতি সেকেন্ডে ১০টা করে নতুন টোকেন যোগ হয়। বালতি খালি হলে রিকোয়েস্ট বাতিল: <code class="inline">429 Too Many Requests</code>। এতে মাঝে মাঝে ছোট burst চলতে পারে, কিন্তু দীর্ঘ সময় ধরে অতিরিক্ত চাপ চলে না।</p>
+      <div class="code"><div class="code-head"><span>rate-limit.js (সহজ fixed-window, Redis দিয়ে)</span><button class="copy">কপি</button></div><pre><span class="c-k">async function</span> <span class="c-f">rateLimit</span>(req, res, next) {
+  <span class="c-k">const</span> minute = Math.floor(Date.now() / 60000);
+  <span class="c-k">const</span> key = <span class="c-s">`rl:${req.ip}:${minute}`</span>;
+
+  <span class="c-k">const</span> count = <span class="c-k">await</span> redis.incr(key);   <span class="c-c">// atomic, সব সার্ভারে একই কাউন্টার</span>
+  <span class="c-k">if</span> (count === 1) <span class="c-k">await</span> redis.expire(key, 60);
+
+  <span class="c-k">if</span> (count &gt; 100) {
+    res.set(<span class="c-s">"Retry-After"</span>, <span class="c-s">"60"</span>);
+    <span class="c-k">return</span> res.status(429).json({ error: <span class="c-s">"একটু ধীরে! এক মিনিট পরে চেষ্টা করুন"</span> });
+  }
+  next();
+}</pre></div>
+      <p>কাউন্টার Redis-এ রাখা জরুরি। প্রতিটা সার্ভারের মেমোরিতে রাখলে ৩টা সার্ভারে ইউজার আসলে ৩ গুণ সুযোগ পাবে (অধ্যায় ৭-এর stateless নিয়ম মনে আছে?)।</p>
+
+      <h3>Circuit Breaker-এর তিন অবস্থা</h3>
+      <figure class="diagram">
+        <svg viewBox="0 0 760 200" role="img" aria-label="Circuit breaker states">
+          <rect class="box-accent" x="30" y="70" width="170" height="64" rx="32"/>
+          <text x="115" y="98" text-anchor="middle" class="label">🟢 CLOSED</text>
+          <text x="115" y="118" text-anchor="middle" class="tiny">স্বাভাবিক, call যাচ্ছে</text>
+          <rect class="box-red" x="295" y="70" width="170" height="64" rx="32"/>
+          <text x="380" y="98" text-anchor="middle" class="label">🔴 OPEN</text>
+          <text x="380" y="118" text-anchor="middle" class="tiny">call না করেই fail/fallback</text>
+          <rect class="box-amber" x="560" y="70" width="170" height="64" rx="32"/>
+          <text x="645" y="98" text-anchor="middle" class="label">🟡 HALF-OPEN</text>
+          <text x="645" y="118" text-anchor="middle" class="tiny">অল্প কয়েকটা call দিয়ে পরীক্ষা</text>
+          <path class="arrow" d="M200,88 L292,88" marker-end="url(#arr)"/>
+          <text x="246" y="80" text-anchor="middle" class="tiny">৫০% fail</text>
+          <path class="arrow" d="M465,88 L557,88" marker-end="url(#arr)"/>
+          <text x="511" y="80" text-anchor="middle" class="tiny">৩০s পর</text>
+          <path class="arrow" d="M645,134 C645,185 115,185 115,137" marker-end="url(#arr)"/>
+          <text x="380" y="192" text-anchor="middle" class="tiny">পরীক্ষা সফল → আবার CLOSED</text>
+          <path class="arrow" d="M600,70 C560,25 420,25 395,67" marker-end="url(#arr)"/>
+          <text x="500" y="30" text-anchor="middle" class="tiny">পরীক্ষা fail → আবার OPEN</text>
+        </svg>
+        <figcaption>চিত্র ১০: Circuit Breaker: সমস্যাগ্রস্ত সার্ভিসকে বিশ্রাম দেয়, আর নিজের সিস্টেমকে বাঁচায়।</figcaption>
+      </figure>
+
+      <div class="callout tip">
+        <span class="ttl">🛡 টিকে থাকার পাঁচটা অস্ত্র (একসাথে ব্যবহার করুন)</span>
+        <ol>
+          <li><strong>Timeout</strong>: প্রতিটা নেটওয়ার্ক call-এ। "চিরকাল অপেক্ষা" কখনো default রাখবেন না। পেমেন্ট গেটওয়ে ৩ সেকেন্ডে উত্তর না দিলে ছেড়ে দিন।</li>
+          <li><strong>Retry with exponential backoff + jitter</strong>: ১s, ২s, ৪s, সাথে একটু random। সবাই একই মুহূর্তে retry করলে নতুন stampede হবে।</li>
+          <li><strong>Circuit Breaker</strong>: বারবার fail হলে কিছুক্ষণ call বন্ধ।</li>
+          <li><strong>Fallback</strong>: বিকল্প উত্তর। রেকমেন্ডেশন সার্ভিস ডাউন? "জনপ্রিয় প্রোডাক্ট" দেখান। পেমেন্ট গেটওয়ে ডাউন? "ক্যাশ অন ডেলিভারি" অপশন রাখুন।</li>
+          <li><strong>Bulkhead</strong>: জাহাজের আলাদা আলাদা কক্ষের মতো। পেমেন্ট call-এর জন্য আলাদা connection pool, যাতে সেটা ভরে গেলেও অর্ডার ট্র্যাকিং চলে।</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ================= KUBERNETES ================= -->
+    <section class="chapter" id="kubernetes">
+      <div class="ch-num">অধ্যায় ১১</div>
+      <h2>Kubernetes: গার্মেন্টস ফ্লোরের সুপারভাইজার</h2>
+
+      <div class="story">
+        <p>হাটবাজারে এখন ৪০টা সার্ভিস, প্রতিটার ৩-২০টা container, চলছে ৩০টা সার্ভারে। কোন container কোন সার্ভারে, সেটা লেখা থাকে একটা Excel শিটে।</p>
+        <p>রাত ৩টায় একটা সার্ভার মরে গেলো। তার ভেতরের ১৮টা container আর ফিরলো না। অন-কল ইঞ্জিনিয়ার সুমি ঘুম ভেঙে হাতে হাতে অন্য সার্ভারে <code class="inline">docker run</code> চালাচ্ছে, আর Excel আপডেট করছে। সকালে সে বললো, <em>"এটা কম্পিউটারের কাজ, মানুষের না।"</em></p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">🧵 উপমা: গার্মেন্টস ফ্যাক্টরির ফ্লোর ম্যানেজার</span>
+        <p>মালিক ফ্লোর ম্যানেজারকে বলে দেন: <em>"লাইন ৩-এ সবসময় ৫০ জন অপারেটর থাকবে।"</em> কে কোন মেশিনে বসবে, কেউ অসুস্থ হলে কে আসবে, অর্ডার বাড়লে আরো লোক আনা, এসব ম্যানেজার নিজেই দেখেন। মালিক শুধু <strong>কী চাই</strong> বলেন, <strong>কীভাবে</strong> সেটা ম্যানেজারের কাজ।</p>
+        <p>Docker হলো অপারেটর (container), আর <strong>Kubernetes</strong> হলো ফ্লোর ম্যানেজার। আপনি লিখে দেন "Order সার্ভিসের ৫টা কপি চলবে", Kubernetes সারাক্ষণ বাস্তবতা মিলিয়ে দেখে, আর না মিললে নিজেই ঠিক করে। একে বলে <strong>Desired State</strong> বা Declarative পদ্ধতি।</p>
+      </div>
+
+      <h3>মূল ধারণাগুলো</h3>
+      <div class="table-wrap"><table>
+        <tr><th>Kubernetes শব্দ</th><th>সহজ মানে</th></tr>
+        <tr><td><strong>Cluster / Node</strong></td><td>সার্ভারগুলোর দল / একটা সার্ভার</td></tr>
+        <tr><td><strong>Pod</strong></td><td>সবচেয়ে ছোট একক, এক বা একাধিক container একসাথে</td></tr>
+        <tr><td><strong>Deployment</strong></td><td>"এই image-এর ৫টা Pod চালু রাখো"। নতুন ভার্সন এলে ধীরে ধীরে বদলায় (rolling update)</td></tr>
+        <tr><td><strong>Service</strong></td><td>Pod-গুলোর স্থায়ী ঠিকানা + ভেতরের load balancer। Pod মরে-জন্মায়, ঠিকানা বদলায় না</td></tr>
+        <tr><td><strong>Ingress</strong></td><td>বাইরের দুনিয়া থেকে ভেতরে ঢোকার দরজা (L7 routing, HTTPS)</td></tr>
+        <tr><td><strong>HPA</strong></td><td>Horizontal Pod Autoscaler: CPU বাড়লে Pod বাড়ায়, কমলে কমায়</td></tr>
+        <tr><td><strong>ConfigMap / Secret</strong></td><td>কনফিগ আর পাসওয়ার্ড, image-এর বাইরে রাখা</td></tr>
+        <tr><td><strong>Liveness / Readiness Probe</strong></td><td>"বেঁচে আছো?" / "কাজ নিতে প্রস্তুত?" স্বাস্থ্য পরীক্ষা</td></tr>
+      </table></div>
+
+      <div class="code"><div class="code-head"><span>order-deployment.yaml</span><button class="copy">কপি</button></div><pre>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-service
+spec:
+  replicas: 5                          <span class="c-c"># সবসময় ৫টা কপি চাই</span>
+  selector:
+    matchLabels: { app: order }
+  template:
+    metadata:
+      labels: { app: order }
+    spec:
+      containers:
+        - name: order
+          image: hatbazar/order:2.4.1
+          ports: [{ containerPort: 3000 }]
+          resources:
+            requests: { cpu: "250m", memory: "256Mi" }
+            limits:   { cpu: "1",    memory: "512Mi" }
+          readinessProbe:              <span class="c-c"># প্রস্তুত না হলে ট্রাফিক পাবে না</span>
+            httpGet: { path: /health/ready, port: 3000 }
+          livenessProbe:               <span class="c-c"># আটকে গেলে রিস্টার্ট</span>
+            httpGet: { path: /health/live, port: 3000 }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: order-hpa
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: order-service }
+  minReplicas: 5
+  maxReplicas: 50                      <span class="c-c"># ঈদের দিন ৫০ পর্যন্ত</span>
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }</pre></div>
+
+      <div class="split">
+        <div class="yes">
+          <h4>✅ কখন Kubernetes</h4>
+          <ul>
+            <li>অনেক সার্ভিস, অনেক container, অনেক সার্ভার</li>
+            <li>Auto-scaling, self-healing, zero-downtime deploy দরকার</li>
+            <li>প্ল্যাটফর্ম/DevOps টিম আছে বা managed K8s (EKS, GKE, AKS) ব্যবহার করবেন</li>
+            <li>বিভিন্ন ক্লাউডে একই ভাবে চালাতে চান</li>
+          </ul>
+        </div>
+        <div class="no">
+          <h4>❌ কখন Kubernetes না</h4>
+          <ul>
+            <li>২-৫টা সার্ভিস, ছোট টিম: docker compose, AWS ECS, Google Cloud Run, Render, Fly.io অনেক সহজ</li>
+            <li>কেউ K8s চালাতে জানে না। এর শেখার খরচ অনেক বেশি</li>
+            <li>শুধু "সবাই ব্যবহার করে" বলে</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= OBSERVABILITY ================= -->
+    <section class="chapter" id="observability">
+      <div class="ch-num">অধ্যায় ১২</div>
+      <h2>Observability: সিস্টেমের ডাক্তারি পরীক্ষা</h2>
+
+      <div class="story">
+        <p>এক কাস্টমার রাগ করে কল দিলেন: <em>"টাকা কেটে নিয়েছে, কিন্তু অর্ডার কনফার্ম হয়নি!"</em></p>
+        <p>রিকোয়েস্টটা গিয়েছিলো Gateway → Order → Kafka → Payment → পেমেন্ট গেটওয়ে → Kafka → Order → Notification। ৬টা সার্ভিস, ৬টা টিম, ৬ জায়গায় লগ। প্রতিটা টিম বলছে, "আমার দিকে তো সব ঠিক।" দুই দিন লাগলো খুঁজে পেতে যে Payment সার্ভিসের <code class="inline">PaymentCompleted</code> event একটা schema ভুলের জন্য Order সার্ভিস পড়তে পারছিলো না, আর নীরবে বাদ দিচ্ছিলো।</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">🩺 উপমা: ডাক্তারের তিনটা পরীক্ষা</span>
+        <ul>
+          <li><strong>Metrics</strong> = থার্মোমিটার আর প্রেশার মাপা। সংখ্যা, সময়ের সাথে গ্রাফ: "জ্বর ১০২°", "error rate ৫%"। <em>কিছু একটা গোলমাল</em> বোঝা যায়।</li>
+          <li><strong>Logs</strong> = রোগীর ডায়েরি। প্রতিটা ঘটনার বিস্তারিত বিবরণ: "রাত ২টায় বুকে ব্যথা"। <em>কী ঘটেছিলো</em> জানা যায়।</li>
+          <li><strong>Traces</strong> = এনজিওগ্রাম, রঙ দিয়ে দেখা রক্ত কোন পথে কোথায় আটকাচ্ছে। একটা রিকোয়েস্ট কোন কোন সার্ভিস ঘুরলো, কোথায় কত সময় নিলো। <em>কোথায় সমস্যা</em> জানা যায়।</li>
+        </ul>
+      </div>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 760 190" role="img" aria-label="Distributed trace waterfall">
+          <text x="20" y="22" class="label">Trace: abc-123  ·  POST /orders  ·  মোট ৩,২৪০ ms</text>
+          <text x="20" y="54" class="small">Gateway</text>
+          <rect class="box-blue" x="140" y="40" width="590" height="20" rx="4"/>
+          <text x="20" y="84" class="small">Order</text>
+          <rect class="box-purple" x="150" y="70" width="560" height="20" rx="4"/>
+          <text x="20" y="114" class="small">Inventory</text>
+          <rect class="box-accent" x="160" y="100" width="40" height="20" rx="4"/>
+          <text x="208" y="115" class="tiny">৪০ms</text>
+          <text x="20" y="144" class="small">Payment</text>
+          <rect class="box-red" x="210" y="130" width="480" height="20" rx="4"/>
+          <text x="450" y="145" text-anchor="middle" class="tiny" style="fill:var(--text)">২,৯০০ ms ← এখানেই সমস্যা!</text>
+          <text x="20" y="174" class="small">PostgreSQL</text>
+          <rect class="box-amber" x="695" y="160" width="12" height="20" rx="3"/>
+          <text x="660" y="175" text-anchor="end" class="tiny">১২ms</text>
+        </svg>
+        <figcaption>চিত্র ১১: Distributed Trace। এক নজরে দেখা যায় কোন সার্ভিস সময় খাচ্ছে।</figcaption>
+      </figure>
+
+      <h3>মূল কৌশল: Correlation / Trace ID</h3>
+      <p>প্রতিটা রিকোয়েস্ট Gateway-তে ঢোকার সময় একটা unique ID পায়। সেই ID প্রতিটা HTTP header আর Kafka মেসেজের সাথে পরের সার্ভিসে যায়, আর প্রতিটা লগে লেখা থাকে। তখন এক ID দিয়ে সার্চ করলেই ৬ সার্ভিসের পুরো গল্প পাওয়া যায়। <strong>OpenTelemetry</strong> এই কাজটা প্রায় স্বয়ংক্রিয়ভাবে করে দেয়।</p>
+      <div class="code"><div class="code-head"><span>structured log (JSON): grep নয়, query করা যায়</span><button class="copy">কপি</button></div><pre>logger.error({
+  traceId: req.traceId,               <span class="c-c">// সব সার্ভিসে একই</span>
+  service: <span class="c-s">"order"</span>,
+  event: <span class="c-s">"payment_event_parse_failed"</span>,
+  orderId: <span class="c-s">"ORD-98231"</span>,
+  error: err.message
+});
+<span class="c-c">// ❌ এভাবে না: console.log("error happened " + err)</span></pre></div>
+
+      <h3>কী মাপবেন? চারটা Golden Signal</h3>
+      <div class="table-wrap"><table>
+        <tr><th>Signal</th><th>প্রশ্ন</th><th>উদাহরণ</th></tr>
+        <tr><td><strong>Latency</strong></td><td>কত দ্রুত উত্তর দিচ্ছি?</td><td>p99 latency = ৮০০ms (গড় না, কারণ গড় খারাপ অভিজ্ঞতা লুকায়)</td></tr>
+        <tr><td><strong>Traffic</strong></td><td>কত চাপ আসছে?</td><td>সেকেন্ডে ২,০০০ রিকোয়েস্ট</td></tr>
+        <tr><td><strong>Errors</strong></td><td>কত ভাগ fail করছে?</td><td>৫xx rate ০.৫%</td></tr>
+        <tr><td><strong>Saturation</strong></td><td>কতটা ভরে গেছে?</td><td>CPU ৮৫%, DB connection pool ৯৫%, Kafka consumer lag ২ লাখ</td></tr>
+      </table></div>
+
+      <div class="callout tip">
+        <span class="ttl">🔔 Alert-এর নিয়ম</span>
+        <ul>
+          <li><strong>লক্ষণে alert দিন, কারণে না।</strong> "CPU ৯০%" নিয়ে রাত ৩টায় কাউকে জাগাবেন না। "চেকআউটে ২% error" বা "অর্ডার p99 > ২ সেকেন্ড", এগুলো কাস্টমারকে সরাসরি আঘাত করে, তাই এগুলোতে alert দিন।</li>
+          <li><strong>SLO</strong> (Service Level Objective) ঠিক করুন: "৯৯.৯% চেকআউট রিকোয়েস্ট ১ সেকেন্ডের মধ্যে সফল হবে।" বাকি ০.১% হলো <strong>Error Budget</strong>, সেটা শেষ হলে নতুন ফিচার থামিয়ে স্থিতিশীলতায় মন দিন।</li>
+          <li>প্রতিটা alert-এর সাথে একটা <strong>runbook</strong>: কী দেখবো, কী করবো।</li>
+        </ul>
+      </div>
+      <p>টুল: Prometheus + Grafana (metrics), Loki / ELK (logs), Jaeger / Tempo (traces), সব একসাথে OpenTelemetry দিয়ে। Managed বিকল্প: Datadog, New Relic, Grafana Cloud।</p>
+      <div class="callout solution">
+        <span class="ttl">✅ নিয়ম</span>
+        <p>Microservice-এ যাওয়ার <strong>আগেই</strong> Observability বসান। পরে বসানো মানে অন্ধকারে গাড়ি চালিয়ে তারপর হেডলাইট লাগানো।</p>
+      </div>
+    </section>
+
+    <!-- ================= CAP ================= -->
+    <section class="chapter" id="cap">
+      <div class="ch-num">অধ্যায় ১৩</div>
+      <h2>CAP Theorem ও Consistency: শেষ জামদানিটা কার?</h2>
+
+      <div class="story">
+        <p>হাটবাজারের দুইটা গুদাম, ঢাকা আর চট্টগ্রাম। প্রতিটার নিজস্ব ডাটাবেস, একে অপরের সাথে সিঙ্ক হয়। একটা বিশেষ হাতে বোনা জামদানি শাড়ি স্টকে আছে <strong>মাত্র ১টা</strong>।</p>
+        <p>হঠাৎ দুই শহরের মধ্যের নেটওয়ার্ক লিংক কেটে গেলো। ঠিক তখনই ঢাকায় একজন আর চট্টগ্রামে একজন, দুজনেই শাড়িটা অর্ডার করলেন। প্রতিটা গুদাম জানে না অন্যটায় কী হচ্ছে। এখন কী করবেন?</p>
+        <ul>
+          <li><strong>বিকল্প A:</strong> "নিশ্চিত না হয়ে বিক্রি করবো না।" দুজনকেই বলুন "এখন অর্ডার নেওয়া যাচ্ছে না।" ডাটা সঠিক, কিন্তু সেবা বন্ধ।</li>
+          <li><strong>বিকল্প B:</strong> দুজনের অর্ডারই নিন। সেবা চালু, কিন্তু নেটওয়ার্ক ফিরলে দেখবেন একটা শাড়ি দুইবার বিক্রি হয়েছে। একজনকে দুঃখপ্রকাশ + কুপন দিতে হবে।</li>
+        </ul>
+      </div>
+
+      <p>এটাই <strong>CAP Theorem</strong>-এর আসল কথা। Distributed সিস্টেমে তিনটা জিনিস:</p>
+      <ul>
+        <li><strong>C — Consistency</strong>: সবাই সবসময় একই, সর্বশেষ ডাটা দেখে।</li>
+        <li><strong>A — Availability</strong>: প্রতিটা রিকোয়েস্ট উত্তর পায় (হয়তো পুরনো ডাটা দিয়ে)।</li>
+        <li><strong>P — Partition Tolerance</strong>: নেটওয়ার্ক ভাগ হয়ে গেলেও সিস্টেম চলে।</li>
+      </ul>
+      <div class="callout tip">
+        <span class="ttl">🧠 "তিনটার মধ্যে দুইটা বাছুন" কথাটা বিভ্রান্তিকর</span>
+        <p>নেটওয়ার্ক কাটা পড়বেই (P আপনার পছন্দের বিষয় না, বাস্তবতা)। তাই আসল প্রশ্ন: <strong>নেটওয়ার্ক যখন ভাগ হবে, তখন আপনি C চান নাকি A?</strong> অর্থাৎ ভুল উত্তর দেওয়ার চেয়ে চুপ থাকা ভালো (CP), নাকি চুপ থাকার চেয়ে সম্ভাব্য পুরনো উত্তর দেওয়া ভালো (AP)?</p>
+        <p>আর <strong>PACELC</strong> বলে: নেটওয়ার্ক ঠিক থাকলেও (Else) একটা লেনদেন আছে, <strong>Latency বনাম Consistency</strong>। সব replica-র সম্মতি নিলে সঠিক, কিন্তু ধীর।</p>
+      </div>
+
+      <div class="table-wrap"><table>
+        <tr><th>ফিচার</th><th>পছন্দ</th><th>কেন</th></tr>
+        <tr><td>ব্যাংক ব্যালেন্স, পেমেন্ট</td><td><strong>CP</strong> (Consistency)</td><td>ভুল ব্যালেন্সে টাকা তোলা যাবে না। কিছুক্ষণ সার্ভিস বন্ধ থাকলেও সেটা ভালো।</td></tr>
+        <tr><td>সীমিত স্টক (শেষ জামদানি), সিট বুকিং</td><td><strong>CP</strong> সাধারণত</td><td>Overselling-এর খরচ বেশি</td></tr>
+        <tr><td>শপিং কার্ট</td><td><strong>AP</strong></td><td>কার্টে যোগ করতে না পারলে বিক্রি হারাবেন। দুই কার্ট পরে মিলিয়ে নেওয়া যায় (Amazon Dynamo-র বিখ্যাত উদাহরণ)।</td></tr>
+        <tr><td>লাইক/ভিউ কাউন্ট, রিভিউ</td><td><strong>AP</strong></td><td>১০২ না দেখিয়ে ১০০ দেখালে কারো ক্ষতি নেই</td></tr>
+        <tr><td>প্রোডাক্ট সার্চ, রেকমেন্ডেশন</td><td><strong>AP</strong></td><td>কয়েক সেকেন্ড পুরনো হলেও চলে</td></tr>
+      </table></div>
+
+      <div class="callout solution">
+        <span class="ttl">✅ হাটবাজারের সিদ্ধান্ত</span>
+        <p>সাধারণ প্রোডাক্টে (চাল, ডাল যার স্টক হাজার হাজার) AP। দুই গুদাম স্বাধীনভাবে বিক্রি করে, পরে মিলায়। কিন্তু "শেষ ৫টা" বা সীমিত সংস্করণের প্রোডাক্টে CP। স্টক এক জায়গা থেকে (একটা Primary) নিয়ন্ত্রিত, নেটওয়ার্ক কাটা থাকলে "সাময়িকভাবে অনুপলব্ধ"। <strong>একই সিস্টেমে ফিচার অনুযায়ী আলাদা সিদ্ধান্ত</strong>। এটাই পরিণত System Design।</p>
+      </div>
+    </section>
+
     <!-- ================= 7. TOGETHER ================= -->
     <section class="chapter" id="together">
-      <div class="ch-num">অধ্যায় ৭</div>
+      <div class="ch-num">অধ্যায় ১৪</div>
       <h2>সব মিলিয়ে: একটা অর্ডারের যাত্রা</h2>
 
       <div class="story">
@@ -717,11 +1293,11 @@ app.post(<span class="c-s">"/orders"</span>, <span class="c-k">async</span> (req
 
           <line class="arrow-accent" x1="380" y1="190" x2="380" y2="240" marker-end="url(#arrA)"/>
           <text x="392" y="220" class="tiny">OrderPlaced event</text>
-          <rect class="box" x="140" y="244" width="480" height="44" rx="10" style="stroke:var(--accent);stroke-width:2"/>
-          <text x="380" y="272" text-anchor="middle" class="label">Kafka — topic: orders</text>
+          <rect class="box" x="250" y="244" width="380" height="44" rx="10" style="stroke:var(--accent);stroke-width:2"/>
+          <text x="440" y="272" text-anchor="middle" class="label">Kafka — topic: orders</text>
 
-          <line class="arrow" x1="200" y1="288" x2="80" y2="326" marker-end="url(#arr)"/>
-          <line class="arrow" x1="300" y1="288" x2="260" y2="326" marker-end="url(#arr)"/>
+          <line class="arrow" x1="270" y1="288" x2="80" y2="326" marker-end="url(#arr)"/>
+          <line class="arrow" x1="320" y1="288" x2="260" y2="326" marker-end="url(#arr)"/>
           <line class="arrow" x1="460" y1="288" x2="500" y2="326" marker-end="url(#arr)"/>
           <line class="arrow" x1="560" y1="288" x2="680" y2="326" marker-end="url(#arr)"/>
 
@@ -739,10 +1315,11 @@ app.post(<span class="c-s">"/orders"</span>, <span class="c-k">async</span> (req
           <text x="689" y="74" text-anchor="middle" class="small">Kubernetes</text>
           <text x="689" y="92" text-anchor="middle" class="small">দিয়ে চালানো</text>
         </svg>
-        <figcaption>চিত্র ৬: হাটবাজারের পূর্ণ আর্কিটেকচার — প্রতিটা অংশ একটা নির্দিষ্ট সমস্যার সমাধান।</figcaption>
+        <figcaption>চিত্র ১২: হাটবাজারের পূর্ণ আর্কিটেকচার — প্রতিটা অংশ একটা নির্দিষ্ট সমস্যার সমাধান।</figcaption>
       </figure>
 
       <ol class="steps">
+        <li><strong>অ্যাপ খোলা</strong> → ছবি, CSS আর JS আসে সিলেটের কাছের <strong>CDN</strong> থেকে। রিকোয়েস্ট প্রথমে <strong>Load Balancer</strong>-এ যায়, সেখান থেকে সুস্থ কোনো Gateway instance-এ। <strong>Rate Limiter</strong> দেখে নেয় এটা bot কিনা।</li>
         <li><strong>সার্চ "জামদানি"</strong> → Gateway → Catalog সার্ভিস → <strong>Elasticsearch</strong> (বানান ভুল হলেও খুঁজে পায়)। হোমপেজের অফার আসে <strong>Redis</strong> cache থেকে — ১ms-এ।</li>
         <li><strong>প্রোডাক্ট পেজ</strong> → শাড়ির বিস্তারিত (পাড়, সুতা, রং) আসে <strong>MongoDB</strong> থেকে, কারণ প্রতিটা প্রোডাক্টের গঠন আলাদা।</li>
         <li><strong>"অর্ডার করুন"</strong> → Order সার্ভিস <strong>PostgreSQL</strong>-এ transaction দিয়ে অর্ডার সেভ করে (টাকার হিসাব — ACID দরকার)। একই transaction-এ একটা "outbox" রো লেখে।</li>
@@ -750,7 +1327,9 @@ app.post(<span class="c-s">"/orders"</span>, <span class="c-k">async</span> (req
         <li><strong>সবাই নিজের মতো কাজ করে</strong> → Payment টাকা কাটে, Inventory স্টক কমায়, Analytics ড্যাশবোর্ডে যোগ করে — একে অপরের অপেক্ষা ছাড়াই।</li>
         <li><strong>Notification সার্ভিস</strong> → ইমেইল/SMS-এর কাজ <strong>Queue</strong>-তে দেয়, <strong>Worker</strong> PDF বানিয়ে পাঠায়। SMS গেটওয়ে ডাউন? Worker ৫ মিনিট পরে আবার চেষ্টা করবে।</li>
         <li><strong>পেমেন্ট fail করলে?</strong> → Payment সার্ভিস <code class="inline">PaymentFailed</code> event দেয় → Order সার্ভিস অর্ডার বাতিল করে, Inventory স্টক ফেরত দেয়। একে বলে <strong>Saga</strong> — distributed transaction-এর বদলে একগুচ্ছ event আর ক্ষতিপূরণমূলক (compensating) কাজ।</li>
-        <li><strong>পুরো জিনিসটা</strong> চলে <strong>Docker</strong> container-এ; ঈদের দিন Kubernetes Catalog আর Order সার্ভিসের container সংখ্যা স্বয়ংক্রিয়ভাবে বাড়িয়ে দেয়।</li>
+        <li><strong>পেমেন্ট গেটওয়ে ধীর হলে?</strong> → ৩ সেকেন্ডের <strong>timeout</strong> আছে। বারবার fail হলে <strong>circuit breaker</strong> খুলে যায়, আর ফারহানা আপাকে "ক্যাশ অন ডেলিভারি" অপশন দেখানো হয়।</li>
+        <li><strong>পুরো জিনিসটা</strong> চলে <strong>Docker</strong> container-এ। ঈদের দিন <strong>Kubernetes</strong>-এর HPA Catalog আর Order সার্ভিসের Pod সংখ্যা স্বয়ংক্রিয়ভাবে বাড়িয়ে দেয়। "আমার অর্ডার" পেজ পড়ে <strong>Read Replica</strong> থেকে, কিন্তু কনফার্মেশন পেজ পড়ে Primary থেকে।</li>
+        <li><strong>সবকিছুর উপর নজর</strong> → প্রতিটা ধাপ একই <strong>traceId</strong> নিয়ে চলে। কিছু ভুল হলে অন-কল ইঞ্জিনিয়ার এক সার্চেই পুরো যাত্রা দেখতে পান।</li>
       </ol>
 
       <div class="callout tip">
@@ -761,7 +1340,7 @@ app.post(<span class="c-s">"/orders"</span>, <span class="c-k">async</span> (req
 
     <!-- ================= 8. DECISION ================= -->
     <section class="chapter" id="decision">
-      <div class="ch-num">অধ্যায় ৮</div>
+      <div class="ch-num">অধ্যায় ১৫</div>
       <h2>কখন কী — Decision Guide</h2>
       <p>নিচের টেবিলটা প্রিন্ট করে দেয়ালে লাগিয়ে রাখতে পারেন। বাম পাশে <strong>লক্ষণ</strong>, ডানে <strong>ওষুধ</strong>।</p>
 
@@ -778,6 +1357,15 @@ app.post(<span class="c-s">"/orders"</span>, <span class="c-k">async</span> (req
         <tr><td>একটা ঘটনা ৫+ সার্ভিসের জানা দরকার</td><td><strong>Kafka</strong></td><td>ছোট স্কেলে Redis Streams / RabbitMQ fanout</td></tr>
         <tr><td>সেকেন্ডে লাখো event (ক্লিক, লোকেশন, লগ)</td><td><strong>Kafka</strong></td><td>—</td></tr>
         <tr><td>একাধিক DB-র ডাটা সিঙ্কে রাখতে হবে</td><td><strong>Outbox / CDC + Kafka</strong></td><td>একটাই DB রাখা যায় কিনা ভাবুন</td></tr>
+        <tr><td>একটা সার্ভার ট্রাফিক সামলাতে পারছে না / সার্ভার মরলে সাইট বন্ধ</td><td><strong>Load Balancer + Horizontal scaling</strong></td><td>অ্যাপ stateless কিনা দেখুন; দ্রুত সমাধানে vertical scaling</td></tr>
+        <tr><td>ছবি/ফাইল দূরের ইউজারদের কাছে ধীরে লোড হয়</td><td><strong>CDN</strong></td><td>ছবি compress, সঠিক cache header</td></tr>
+        <tr><td>পড়ার চাপে DB ধীর</td><td><strong>Read Replica</strong></td><td>Index, query অপটিমাইজ, cache</td></tr>
+        <tr><td>লেখার চাপ বা ডাটার আকার এক মেশিনের সীমা ছাড়িয়েছে</td><td><strong>Sharding</strong></td><td>Archive, vertical scaling, সার্ভিস অনুযায়ী DB ভাগ</td></tr>
+        <tr><td>bot বা কোনো ক্লায়েন্ট অতিরিক্ত রিকোয়েস্ট পাঠাচ্ছে</td><td><strong>Rate Limiting</strong></td><td>Authentication, CAPTCHA</td></tr>
+        <tr><td>বাইরের সার্ভিস ধীর হলে আমার সিস্টেমও বসে যায়</td><td><strong>Timeout + Circuit Breaker + Bulkhead</strong></td><td>সবার আগে timeout সেট করুন</td></tr>
+        <tr><td>অনেক container হাতে চালাতে হয়, রাতে সার্ভার মরলে কাউকে জাগতে হয়</td><td><strong>Kubernetes</strong></td><td>ECS, Cloud Run, Render-এর মতো managed প্ল্যাটফর্ম</td></tr>
+        <tr><td>বাগ কোন সার্ভিসে, কেউ খুঁজে পায় না</td><td><strong>Observability</strong> (logs + metrics + traces)</td><td>অন্তত structured log আর traceId</td></tr>
+        <tr><td>নেটওয়ার্ক কাটলে ভুল ডাটা দেখানো ভালো, নাকি সেবা বন্ধ রাখা?</td><td><strong>CAP অনুযায়ী ফিচারভিত্তিক সিদ্ধান্ত</strong></td><td>ব্যবসার মানুষদের জিজ্ঞেস করুন: কোনটার খরচ বেশি?</td></tr>
       </table></div>
 
       <h3>স্কেল অনুযায়ী মোটামুটি রোডম্যাপ</h3>
@@ -793,7 +1381,7 @@ app.post(<span class="c-s">"/orders"</span>, <span class="c-k">async</span> (req
 
     <!-- ================= 9. CASES ================= -->
     <section class="chapter" id="cases">
-      <div class="ch-num">অধ্যায় ৯</div>
+      <div class="ch-num">অধ্যায় ১৬</div>
       <h2>Case Study প্রশ্ন ও উত্তর</h2>
       <p>ইন্টারভিউ বা বাস্তব কাজে এই ধরনের প্রশ্ন আসে। উত্তর দেখার আগে নিজে ২ মিনিট ভাবুন — আর মনে রাখুন, ভালো উত্তর সবসময় শুরু হয় <strong>"এটা নির্ভর করে..."</strong> দিয়ে, তারপর কিসের উপর নির্ভর করে সেটা ব্যাখ্যা।</p>
 
@@ -888,11 +1476,54 @@ app.post(<span class="c-s">"/orders"</span>, <span class="c-k">async</span> (req
           </ul>
         </div>
       </details>
+
+      <details class="qa"><summary>কেস ৮: ফ্ল্যাশ সেলে ১০০টা মোবাইল মাত্র ৯৯ টাকায়। রাত ১২টায় ২ লাখ মানুষ একসাথে "কিনুন" চাপবে। ১০০-র বেশি যেন বিক্রি না হয় (overselling), আর সাইটও যেন না পড়ে। ডিজাইন করুন।</summary>
+        <div class="ans">
+          <p><strong>মূল কথা: ভিড়কে ডাটাবেসে পৌঁছানোর আগেই ছেঁকে ফেলা।</strong></p>
+          <ul>
+            <li><strong>CDN + static পেজ</strong>: সেলের পেজ আগে থেকে CDN-এ রাখুন, যাতে শুধু দেখতে আসা লাখো মানুষ সার্ভারে না আসে।</li>
+            <li><strong>Rate limit + bot ঠেকানো</strong>: প্রতি ইউজার একবার, CAPTCHA বা লগইন বাধ্যতামূলক।</li>
+            <li><strong>Redis-এ atomic স্টক কাউন্টার</strong>: <code class="inline">DECR flash:stock</code>। ফল ০-এর নিচে গেলে সাথে সাথে "শেষ হয়ে গেছে"। Redis একটা একটা করে command চালায়, তাই দুইজন একই শেষ পিস পাবে না। ২ লাখের মধ্যে মাত্র ১০০ জন পরের ধাপে যায়।</li>
+            <li><strong>Queue</strong>: সেই ১০০ জনের অর্ডার queue-তে যায়, worker ধীরে-সুস্থে PostgreSQL-এ লেখে আর পেমেন্ট নেয়।</li>
+            <li><strong>Reservation timeout</strong>: ১০ মিনিটে পেমেন্ট না করলে স্টক ফেরত (<code class="inline">INCR</code>), পরের জন সুযোগ পায়।</li>
+            <li>চূড়ান্ত নিরাপত্তা হিসেবে DB-তে <code class="inline">CHECK (stock &gt;= 0)</code> constraint।</li>
+            <li>আর আগে load test করে দেখুন!</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="qa"><summary>কেস ৯: ঈদের শুভেচ্ছা হিসেবে ১ কোটি কাস্টমারকে SMS পাঠাতে হবে। SMS প্রোভাইডার সেকেন্ডে সর্বোচ্চ ৫০০টা নেয়। কীভাবে করবেন?</summary>
+        <div class="ans">
+          <p><strong>Queue + Worker + নিজের দিক থেকে rate limit।</strong></p>
+          <ul>
+            <li>আগে হিসাব: ১ কোটি ÷ ৫০০ = ২০,০০০ সেকেন্ড ≈ <strong>৫.৫ ঘণ্টা</strong>। তাই ক্যাম্পেইন আগের রাত থেকে শুরু করতে হবে। ইন্টারভিউতে এই হিসাবটা বলা খুব গুরুত্বপূর্ণ।</li>
+            <li>"১ কোটি SMS" একটা job না। কাস্টমার লিস্ট ১,০০০-এর ব্যাচে ভাগ করে ১০,০০০টা job queue-তে দিন।</li>
+            <li>Worker-রা একটা শেয়ার্ড rate limiter (Redis token bucket) মেনে চলবে, যাতে সব worker মিলে ৫০০/সেকেন্ড ছাড়িয়ে না যায়। নাহলে প্রোভাইডার block করবে।</li>
+            <li>প্রতিটা SMS-এর অবস্থা (pending/sent/failed) সংরক্ষণ করুন। Worker ক্র্যাশ করলে যেখানে ছিলো সেখান থেকে শুরু হবে, কেউ দুইবার পাবে না (idempotency)।</li>
+            <li>Fail হলে retry with backoff, বারবার fail হলে DLQ। লেনদেনের OTP SMS আলাদা high-priority queue-তে রাখুন, যাতে ক্যাম্পেইনের ভিড়ে OTP আটকে না যায়।</li>
+            <li>Kafka লাগবে? না। এটা task-এর কাজ, broadcast event না।</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="qa"><summary>কেস ১০: বস বললেন, "সাইট ধীর হয়ে গেছে, ঠিক করো।" আপনার হাতে Kafka, Redis, Kubernetes সব আছে। প্রথমে কী করবেন?</summary>
+        <div class="ans">
+          <p><strong>কোনো টুল না। প্রথমে মাপুন।</strong></p>
+          <ul>
+            <li>"ধীর" মানে কী? কোন পেজ, কোন ইউজার, কখন থেকে? p50 নাকি p99? Metrics ড্যাশবোর্ড দেখুন।</li>
+            <li>সম্প্রতি কোনো deploy, কনফিগ পরিবর্তন বা ট্রাফিক স্পাইক হয়েছে? বেশিরভাগ সমস্যা নতুন পরিবর্তন থেকে আসে।</li>
+            <li>একটা ধীর রিকোয়েস্টের trace দেখুন। সময় কোথায় যাচ্ছে: DB query, বাইরের API, নাকি CPU?</li>
+            <li>Saturation দেখুন: DB connection pool, CPU, memory, consumer lag।</li>
+            <li>তারপর লক্ষ্যভিত্তিক সমাধান: ধীর query হলে index, বাইরের API হলে timeout/cache/async।</li>
+            <li>শিক্ষা: <em>Observability ছাড়া System Design শুধু অনুমান।</em></li>
+          </ul>
+        </div>
+      </details>
     </section>
 
     <!-- ================= 10. MISTAKES ================= -->
     <section class="chapter" id="mistakes">
-      <div class="ch-num">অধ্যায় ১০</div>
+      <div class="ch-num">অধ্যায় ১৭</div>
       <h2>সাধারণ ভুলগুলো (এবং কীভাবে এড়াবেন)</h2>
       <div class="table-wrap"><table>
         <tr><th>ভুল</th><th>কেন সমস্যা</th><th>কী করবেন</th></tr>
@@ -904,6 +1535,11 @@ app.post(<span class="c-s">"/orders"</span>, <span class="c-k">async</span> (req
         <tr><td>Container-এর ভেতরে ডাটা রাখা</td><td>Container রিস্টার্টে ডাটা উধাও</td><td>Volume বা managed DB</td></tr>
         <tr><td>Monitoring ছাড়া Microservice</td><td>কোথায় সমস্যা কেউ জানে না</td><td>শুরু থেকে centralized logging, metrics, tracing (OpenTelemetry)</td></tr>
         <tr><td>সব কিছু async করা</td><td>ইউজার বোঝে না কাজ হলো কিনা; ডিবাগ কঠিন</td><td>যেখানে ইউজার এখনই উত্তর চায় সেখানে sync রাখুন</td></tr>
+        <tr><td>সার্ভারের মেমোরিতে session/কার্ট রেখে horizontal scale</td><td>ইউজার বারবার লগআউট, কার্ট খালি</td><td>Session Redis-এ বা JWT-তে; সার্ভার stateless</td></tr>
+        <tr><td>নেটওয়ার্ক call-এ timeout নেই</td><td>একটা ধীর সার্ভিস পুরো সিস্টেমকে আটকে দেয় (cascading failure)</td><td>প্রতিটা call-এ timeout + circuit breaker</td></tr>
+        <tr><td>সবাই একসাথে retry করে</td><td>সার্ভিস একটু সুস্থ হতেই আবার চাপে পড়ে যায়</td><td>Exponential backoff + jitter</td></tr>
+        <tr><td>Cache invalidation-এর পরিকল্পনা নেই</td><td>পুরনো দাম দেখায়, বা একসাথে expire হয়ে stampede</td><td>লেখার সময় cache মুছুন; TTL jitter; lock</td></tr>
+        <tr><td>সময়ের আগে Sharding</td><td>প্রতিটা query আর migration জটিল হয়ে যায়</td><td>আগে index, cache, replica; অথবা managed distributed DB</td></tr>
         <tr><td>Image-এ পাসওয়ার্ড/secret রাখা</td><td>Image যে পাবে সে-ই secret পাবে</td><td>Environment variable / secret manager</td></tr>
       </table></div>
 
@@ -915,7 +1551,7 @@ app.post(<span class="c-s">"/orders"</span>, <span class="c-k">async</span> (req
 
     <!-- ================= 11. GLOSSARY ================= -->
     <section class="chapter" id="glossary">
-      <div class="ch-num">অধ্যায় ১১</div>
+      <div class="ch-num">অধ্যায় ১৮</div>
       <h2>শব্দকোষ</h2>
       <div class="gloss">
         <div><b>Monolith</b>পুরো অ্যাপ এক কোডবেসে, এক ডিপ্লয়ে।</div>
@@ -939,6 +1575,24 @@ app.post(<span class="c-s">"/orders"</span>, <span class="c-k">async</span> (req
         <div><b>CDC</b>Change Data Capture — DB-র পরিবর্তন স্ট্রিম হিসেবে ধরা।</div>
         <div><b>API Gateway</b>সব ক্লায়েন্ট রিকোয়েস্টের একক প্রবেশদ্বার।</div>
         <div><b>Circuit Breaker</b>বারবার fail হওয়া সার্ভিসে কিছুক্ষণ call বন্ধ রাখা।</div>
+        <div><b>Load Balancer</b>ট্রাফিক অনেক সার্ভারে ভাগ করে দেয়, অসুস্থ সার্ভার বাদ দেয়।</div>
+        <div><b>Horizontal / Vertical Scaling</b>আরো মেশিন যোগ করা / একটা মেশিনকে বড় করা।</div>
+        <div><b>Stateless</b>সার্ভার নিজের ভেতরে ইউজারের অবস্থা রাখে না, তাই যেকোনো কপি কাজ করতে পারে।</div>
+        <div><b>TTL</b>Time To Live: cache-এ ডাটা কতক্ষণ থাকবে।</div>
+        <div><b>Cache Stampede</b>Cache expire হতেই সবাই একসাথে DB-তে ছুটে যাওয়া।</div>
+        <div><b>CDN</b>ইউজারের কাছের সার্ভার থেকে static ফাইল পাঠানো।</div>
+        <div><b>Read Replica</b>মূল DB-র শুধু পড়ার কপি।</div>
+        <div><b>Replication Lag</b>Primary-র পরিবর্তন Replica-তে পৌঁছাতে যে দেরি হয়।</div>
+        <div><b>Sharding</b>একটা key দিয়ে ডাটা ভাগ করে আলাদা মেশিনে রাখা।</div>
+        <div><b>Hot Shard</b>একটা shard-এ অস্বাভাবিক বেশি লোড।</div>
+        <div><b>Rate Limiting</b>নির্দিষ্ট সময়ে সর্বোচ্চ কতগুলো রিকোয়েস্ট নেওয়া হবে তার সীমা।</div>
+        <div><b>Bulkhead</b>রিসোর্স আলাদা কক্ষে ভাগ করা, যাতে একটার সমস্যা অন্যটায় না ছড়ায়।</div>
+        <div><b>Pod / Deployment</b>Kubernetes-এর ছোট একক / কতগুলো Pod কোন ভার্সনে চলবে তার ঘোষণা।</div>
+        <div><b>HPA</b>লোড অনুযায়ী স্বয়ংক্রিয়ভাবে Pod বাড়ানো-কমানো।</div>
+        <div><b>Trace / Span</b>একটা রিকোয়েস্টের পুরো যাত্রা / সেই যাত্রার একটা ধাপ।</div>
+        <div><b>SLO / Error Budget</b>নির্ভরযোগ্যতার লক্ষ্য / লক্ষ্যের মধ্যে কতটা ব্যর্থতা সহ্য করা যায়।</div>
+        <div><b>p99 Latency</b>৯৯% রিকোয়েস্ট এর চেয়ে দ্রুত শেষ হয়। সবচেয়ে খারাপ অভিজ্ঞতা বোঝায়।</div>
+        <div><b>CAP Theorem</b>নেটওয়ার্ক ভাগ হলে Consistency আর Availability-র মধ্যে একটা বাছতে হয়।</div>
         <div><b>Distributed Monolith</b>নামে Microservice, কাজে জড়ানো Monolith — এড়িয়ে চলুন।</div>
       </div>
 

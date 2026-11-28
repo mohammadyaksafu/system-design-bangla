@@ -12,11 +12,18 @@
 | ৪ | **Microservice** | ঈদের সেলে পুরো সাইট ধস |
 | ৫ | **Multiple Database** | ২০০ কলামের টেবিল আর ধীর সার্চ |
 | ৬ | **Kafka** | "আমরা কি পুরো কোম্পানির পিয়ন?" |
-| ৭ | সব মিলিয়ে | একটা অর্ডারের পুরো যাত্রা |
-| ৮ | Decision Guide | লক্ষণ দেখে টুল বাছাই |
-| ৯ | Case Study | ৭টা ইন্টারভিউ-ধাঁচের প্রশ্ন ও উত্তর |
-| ১০ | সাধারণ ভুল | Distributed Monolith, dual write, ... |
-| ১১ | শব্দকোষ | বাংলা-ইংরেজি পরিভাষা |
+| ৭ | **Load Balancer** | পহেলা বৈশাখের ভিড়ে একমাত্র সার্ভার মরে গেলো |
+| ৮ | **Caching ও CDN** | পুরনো দাম দেখানো আর cache stampede |
+| ৯ | **Replication ও Sharding** | "অর্ডার দিলাম, কিন্তু দেখাচ্ছে না!" |
+| ১০ | **Rate Limiting ও Circuit Breaker** | bot আক্রমণ আর cascading failure |
+| ১১ | **Kubernetes** | রাত ৩টায় হাতে হাতে `docker run` |
+| ১২ | **Observability** | "টাকা কেটেছে, অর্ডার হয়নি" খুঁজতে দুই দিন |
+| ১৩ | **CAP Theorem** | শেষ জামদানিটা কার? |
+| ১৪ | সব মিলিয়ে | একটা অর্ডারের পুরো যাত্রা |
+| ১৫ | Decision Guide | লক্ষণ দেখে টুল বাছাই |
+| ১৬ | Case Study | ১০টা ইন্টারভিউ-ধাঁচের প্রশ্ন ও উত্তর (ফ্ল্যাশ সেল, ১ কোটি SMS, ...) |
+| ১৭ | সাধারণ ভুল | Distributed Monolith, dual write, timeout না রাখা, ... |
+| ১৮ | শব্দকোষ | বাংলা-ইংরেজি পরিভাষা |
 
 প্রতিটা টুলের জন্য চারটা প্রশ্ন: **সমস্যা কী? কীভাবে সমাধান? কখন ব্যবহার? কখন নয়?**
 
@@ -30,7 +37,7 @@
 
 - সম্পূর্ণ বাংলায়, গল্প ও দেশি উপমা দিয়ে (টিফিন ক্যারিয়ার, বিরিয়ানির দোকান, খবরের কাগজ...)
 - SVG আর্কিটেকচার ডায়াগ্রাম
-- Dockerfile, docker-compose, BullMQ worker, KafkaJS producer/consumer কোড উদাহরণ
+- Dockerfile, docker-compose, BullMQ worker, KafkaJS, Nginx, Redis cache ও rate limiter, Kubernetes YAML: কোড উদাহরণ
 - Light / Dark থিম, মোবাইল-ফ্রেন্ডলি, প্রিন্ট-ফ্রেন্ডলি
 - শুধু HTML + CSS + সামান্য JS
 
