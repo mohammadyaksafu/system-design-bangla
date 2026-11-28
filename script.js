@@ -92,13 +92,25 @@ if (drawer) {
 
   const open = () => { drawer.classList.add("open"); scrim.classList.add("show"); document.body.classList.add("drawer-open"); };
   const close = () => { drawer.classList.remove("open"); scrim.classList.remove("show"); document.body.classList.remove("drawer-open"); };
-  document.getElementById("menuBtn")?.addEventListener("click", open);
+  // ল্যাপটপে ☰ = সাইডবার লুকাও/দেখাও; মোবাইলে = drawer খোলো
+  const wide = window.matchMedia("(min-width: 1024px)");
+  if (localStorage.getItem("sidebar") === "hidden") document.body.classList.add("sidebar-hidden");
+  document.getElementById("menuBtn")?.addEventListener("click", () => {
+    if (wide.matches) {
+      const hidden = document.body.classList.toggle("sidebar-hidden");
+      localStorage.setItem("sidebar", hidden ? "hidden" : "shown");
+    } else open();
+  });
   document.getElementById("closeDrawer")?.addEventListener("click", close);
   scrim?.addEventListener("click", close);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
-  window.__openDrawer = open;
+  window.__openDrawer = () => {
+    if (wide.matches) { document.body.classList.remove("sidebar-hidden"); localStorage.setItem("sidebar", "shown"); }
+    else open();
+  };
   // বর্তমান অধ্যায়টা দেখা যায় এমন জায়গায় স্ক্রল
-  drawer.querySelector("a.current")?.scrollIntoView({ block: "center" });
+  const cur = drawer.querySelector("a.current");
+  if (cur) drawer.scrollTop = Math.max(0, cur.offsetTop - drawer.clientHeight / 3);
 }
 
 // ---------- আগের / পরের অধ্যায় ----------
@@ -122,21 +134,69 @@ if (bar) {
   bar.querySelector(".mid").addEventListener("click", () => window.__openDrawer && window.__openDrawer());
 }
 
-// ---------- নিচে স্ক্রল করলে bottom bar লুকাও, উপরে গেলে দেখাও; অগ্রগতি বার ----------
+// ---------- ল্যাপটপ: উপরের বারে আগের / পরের ----------
+const actions = document.querySelector(".topbar .top-actions");
+if (actions && idx >= 0) {
+  const tn = document.createElement("nav");
+  tn.className = "top-nav";
+  tn.setAttribute("aria-label", "অধ্যায় বদলান");
+  tn.innerHTML =
+    (prev ? `<a href="${prev.f}" title="${prev.t}">‹ আগের</a>` : `<a class="off">‹ আগের</a>`) +
+    `<span>অধ্যায় ${CHAPTERS[idx].n} / ${CHAPTERS[CHAPTERS.length - 1].n}</span>` +
+    (next ? `<a href="${next.f}" title="${next.t}">পরের ›</a>` : `<a href="index.html">হোম ⌂</a>`);
+  actions.before(tn);
+}
+
+// ---------- এই অধ্যায়ে: শিরোনামের তালিকা + পড়ার সময় ----------
+const sec = document.querySelector("section.chapter");
+let headLinks = [];
+if (sec) {
+  const heads = [...sec.querySelectorAll(":scope > h3")];
+  const words = sec.innerText.split(/\s+/).length;
+  const mins = Math.max(2, Math.round(words / 170));
+  const bn = (x) => String(x).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[d]);
+  const box = document.createElement("details");
+  box.className = "onpage";
+  if (window.matchMedia("(min-width: 900px)").matches) box.open = true;
+  let list = "";
+  heads.forEach((h, i) => {
+    if (!h.id) h.id = "s" + (i + 1);
+    list += `<li><a href="#${h.id}">${h.textContent}</a></li>`;
+  });
+  box.innerHTML = `<summary>⏱ <b>~${bn(mins)} মিনিট</b>${heads.length ? ` · এই অধ্যায়ে ${bn(heads.length)}টা অংশ` : ""}</summary>` +
+    (heads.length ? `<ol>${list}</ol>` : "");
+  sec.querySelector("h2")?.after(box);
+  headLinks = [...box.querySelectorAll("a")];
+  if (!heads.length) box.querySelector("summary").style.cursor = "default";
+}
+
+// ---------- উপরে ফেরার বাটন ----------
+const toTop = document.createElement("button");
+toTop.className = "to-top";
+toTop.type = "button";
+toTop.setAttribute("aria-label", "উপরে ফিরে যান");
+toTop.textContent = "↑";
+toTop.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+document.body.appendChild(toTop);
+
+// ---------- স্ক্রল: অগ্রগতি বার, উপরে-ফেরা বাটন, বর্তমান অংশ হাইলাইট ----------
 const progress = document.getElementById("progress");
-let lastY = window.scrollY;
-window.addEventListener("scroll", () => {
+const onScroll = () => {
   const h = document.documentElement;
   const max = h.scrollHeight - h.clientHeight;
   if (progress) progress.style.width = (max > 0 ? (h.scrollTop / max) * 100 : 0) + "%";
-  if (bar) {
-    const y = window.scrollY;
-    const nearEnd = y > max - 80;
-    if (y > lastY + 6 && y > 200 && !nearEnd) bar.classList.add("hide");
-    else if (y < lastY - 6 || nearEnd) bar.classList.remove("hide");
-    lastY = y;
+  toTop.classList.toggle("show", h.scrollTop > 900);
+  if (headLinks.length) {
+    let active = -1;
+    headLinks.forEach((a, i) => {
+      const t = document.getElementById(a.getAttribute("href").slice(1));
+      if (t && t.getBoundingClientRect().top < 140) active = i;
+    });
+    headLinks.forEach((a, i) => a.classList.toggle("active", i === active));
   }
-}, { passive: true });
+};
+window.addEventListener("scroll", onScroll, { passive: true });
+onScroll();
 
 // ---------- হোম পেজ: অধ্যায় কার্ড + পড়া চালিয়ে যান ----------
 const cardsRoot = document.getElementById("chapterCards");
