@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b7a5c">
+<title>শুরু: একটা সার্ভার, একটা স্বপ্ন | System Design গল্পে গল্পে</title>
+<meta name="description" content="রহিম ঢাকার এক তরুণ প্রোগ্রামার। তার মামার মিরপুরে একটা মুদি দোকান আছে। একদিন মামা বললেন, 'বাবা, করোনার পর লোকে দোকানে কম আসে। একটা অনলাইন দোকান বানিয়ে দিত">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>
+  // থিম আর লেখার আকার আগেই সেট করি যেন পেজ লোডে ঝাঁকুনি না হয়
+  (function () {
+    var d = document.documentElement;
+    var t = localStorage.getItem("theme") ||
+      (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    d.setAttribute("data-theme", t);
+    d.setAttribute("data-fs", localStorage.getItem("fs") || "md");
+  })();
+</script>
+</head>
+<body>
+<div id="progress"></div>
+<!-- সব ডায়াগ্রামের জন্য শেয়ার্ড arrow marker -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+    <marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+</svg>
+<header class="topbar">
+  <button class="icon-btn" id="menuBtn" aria-label="সূচিপত্র খুলুন">☰</button>
+  <a class="brand" href="index.html">System Design <span>গল্পে গল্পে</span></a>
+  <div class="top-actions">
+    <button class="icon-btn" id="fontBtn" aria-label="লেখার আকার বদলান">অ<small>±</small></button>
+    <button class="icon-btn" id="themeBtn" aria-label="থিম বদলান">🌓</button>
+  </div>
+</header>
+<nav class="drawer" id="drawer" aria-label="সূচিপত্র"></nav>
+<div class="scrim" id="scrim"></div>
+<main class="page">
+    <section class="chapter" id="monolith">
+      <div class="ch-num">অধ্যায় ১</div>
+      <h2>শুরু: একটা সার্ভার, একটা স্বপ্ন</h2>
+
+      <div class="story">
+        <p>রহিম ঢাকার এক তরুণ প্রোগ্রামার। তার মামার মিরপুরে একটা মুদি দোকান আছে। একদিন মামা বললেন, "বাবা, করোনার পর লোকে দোকানে কম আসে। একটা অনলাইন দোকান বানিয়ে দিতে পারবি?"</p>
+        <p>রহিম এক সপ্তাহে Node.js আর PostgreSQL দিয়ে বানিয়ে ফেললো <strong>"হাটবাজার"</strong>। একটাই কোডবেস, একটাই সার্ভার, একটাই ডাটাবেস। প্রোডাক্ট দেখানো, কার্টে নেওয়া, অর্ডার, পেমেন্ট, ইমেইল — সব এক জায়গায়।</p>
+        <p>দিনে ৫০টা অর্ডার। সব ঠিকঠাক চলছে। মামা খুশি।</p>
+      </div>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 760 230" role="img" aria-label="Monolith architecture">
+          <rect class="box-blue" x="20" y="85" width="120" height="56" rx="10"/>
+          <text x="80" y="118" text-anchor="middle" class="label">👤 কাস্টমার</text>
+          <line class="arrow" x1="140" y1="113" x2="228" y2="113" marker-end="url(#arr)"/>
+          <rect class="box-accent" x="232" y="20" width="300" height="186" rx="12"/>
+          <text x="382" y="46" text-anchor="middle" class="label">হাটবাজার অ্যাপ (Monolith)</text>
+          <rect class="box" x="252" y="62" width="125" height="38" rx="7"/><text x="314" y="86" text-anchor="middle">Product</text>
+          <rect class="box" x="388" y="62" width="125" height="38" rx="7"/><text x="450" y="86" text-anchor="middle">Order</text>
+          <rect class="box" x="252" y="110" width="125" height="38" rx="7"/><text x="314" y="134" text-anchor="middle">Payment</text>
+          <rect class="box" x="388" y="110" width="125" height="38" rx="7"/><text x="450" y="134" text-anchor="middle">Inventory</text>
+          <rect class="box" x="252" y="158" width="261" height="34" rx="7"/><text x="382" y="180" text-anchor="middle">Email / Invoice</text>
+          <line class="arrow" x1="532" y1="113" x2="610" y2="113" marker-end="url(#arr)"/>
+          <rect class="box-amber" x="614" y="80" width="126" height="66" rx="10"/>
+          <text x="677" y="110" text-anchor="middle" class="label">PostgreSQL</text>
+          <text x="677" y="130" text-anchor="middle" class="small">একটাই ডাটাবেস</text>
+        </svg>
+        <figcaption>চিত্র ১: Monolith — সব ফিচার এক অ্যাপে, এক ডাটাবেসে।</figcaption>
+      </figure>
+
+      <div class="callout solution">
+        <span class="ttl">✅ গুরুত্বপূর্ণ শিক্ষা: Monolith খারাপ না!</span>
+        <p>অনেকে ভাবে Monolith মানেই পুরনো বা ভুল। একদম না। ছোট টিম আর নতুন প্রোডাক্টের জন্য Monolith-ই <strong>সবচেয়ে ভালো</strong> সিদ্ধান্ত — দ্রুত বানানো যায়, ডিবাগ সহজ, ডিপ্লয় এক কমান্ডে, খরচ কম। Shopify, Stack Overflow-এর মতো বড় কোম্পানিও বহু বছর (অনেকাংশে এখনো) Monolith-এ চলে।</p>
+      </div>
+      <p>রহিমের এখন কোনো Kafka, Microservice বা Worker লাগবে না। লাগলে সেটা হতো দুই কামরার বাসার জন্য লিফট বসানোর মতো। কিন্তু গল্প তো এখানেই শেষ না...</p>
+    </section>
+    <nav class="pager" id="pager" aria-label="আগের ও পরের অধ্যায়"></nav>
+</main>
+<footer class="page-footer">
+  <p>বিনামূল্যে শেখার জন্য। ভুল পেলে বা নতুন কেস যোগ করতে চাইলে <a href="https://github.com/mohammadyaksafu/system-design-bangla" target="_blank" rel="noopener">GitHub</a>-এ Issue/PR দিন। 🇧🇩</p>
+  <p>"সমস্যা আগে, টুল পরে।"</p>
+</footer>
+<nav class="bottombar" id="bottombar" aria-label="অধ্যায় নেভিগেশন"></nav>
+<script src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b7a5c">
+<title>কেন Case-based চিন্তা এত গুরুত্বপূর্ণ? | System Design গল্পে গল্পে</title>
+<meta name="description" content="ধরুন আপনার জ্বর হয়েছে। ডাক্তার যদি জ্বর শুনেই আপনাকে ICU-তে ভর্তি করে দেন, আপনি অবাক হবেন। আবার যদি ডেঙ্গুর রোগীকে শুধু প্যারাসিটামল দিয়ে বাড়ি পাঠান, সে">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>
+  // থিম আর লেখার আকার আগেই সেট করি যেন পেজ লোডে ঝাঁকুনি না হয়
+  (function () {
+    var d = document.documentElement;
+    var t = localStorage.getItem("theme") ||
+      (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    d.setAttribute("data-theme", t);
+    d.setAttribute("data-fs", localStorage.getItem("fs") || "md");
+  })();
+</script>
+</head>
+<body>
+<div id="progress"></div>
+<!-- সব ডায়াগ্রামের জন্য শেয়ার্ড arrow marker -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+    <marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+</svg>
+<header class="topbar">
+  <button class="icon-btn" id="menuBtn" aria-label="সূচিপত্র খুলুন">☰</button>
+  <a class="brand" href="index.html">System Design <span>গল্পে গল্পে</span></a>
+  <div class="top-actions">
+    <button class="icon-btn" id="fontBtn" aria-label="লেখার আকার বদলান">অ<small>±</small></button>
+    <button class="icon-btn" id="themeBtn" aria-label="থিম বদলান">🌓</button>
+  </div>
+</header>
+<nav class="drawer" id="drawer" aria-label="সূচিপত্র"></nav>
+<div class="scrim" id="scrim"></div>
+<main class="page">
+    <section class="chapter" id="intro">
+      <div class="ch-num">অধ্যায় ০</div>
+      <h2>কেন Case-based চিন্তা এত গুরুত্বপূর্ণ?</h2>
+      <p>ধরুন আপনার জ্বর হয়েছে। ডাক্তার যদি জ্বর শুনেই আপনাকে ICU-তে ভর্তি করে দেন, আপনি অবাক হবেন। আবার যদি ডেঙ্গুর রোগীকে শুধু প্যারাসিটামল দিয়ে বাড়ি পাঠান, সেটা বিপদ। ভালো ডাক্তার <strong>রোগের অবস্থা (case)</strong> দেখে ওষুধ ঠিক করেন।</p>
+      <p>System Design-ও ঠিক তাই। Kafka, Microservice, Docker — এগুলো ওষুধ। প্রতিটা ওষুধের একটা কাজ আছে, আর প্রতিটার <strong>পার্শ্বপ্রতিক্রিয়া (complexity, খরচ, রক্ষণাবেক্ষণ)</strong> আছে। ভুল জায়গায় দিলে উপকারের চেয়ে ক্ষতি বেশি।</p>
+
+      <div class="callout tip">
+        <span class="ttl">💡 এই রিসোর্সের মূল মন্ত্র</span>
+        <p>প্রতিটা টুল শেখার সময় চারটা প্রশ্ন করুন:</p>
+        <ol>
+          <li><strong>সমস্যাটা কী?</strong> — কোন ব্যথা থেকে এই টুলের জন্ম?</li>
+          <li><strong>টুলটা কীভাবে সমাধান করে?</strong> — ভেতরের মূল আইডিয়া।</li>
+          <li><strong>কখন ব্যবহার করবো?</strong> — কোন লক্ষণ দেখলে।</li>
+          <li><strong>কখন করবো না?</strong> — এটাই সবচেয়ে বেশি মানুষ ভুলে যায়।</li>
+        </ol>
+      </div>
+      <p>আমরা গল্পটা সাজিয়েছি সেই ক্রমে, যে ক্রমে একটা বাস্তব স্টার্টআপ সাধারণত এই সমস্যাগুলোর মুখোমুখি হয়। প্রথমে সাধারণ, তারপর ধীরে ধীরে জটিল। লক্ষ্য করবেন — প্রতিটা টুল আসে <em>শুধুমাত্র যখন একটা নির্দিষ্ট সমস্যা দেখা দেয়</em>।</p>
+    </section>
+    <nav class="pager" id="pager" aria-label="আগের ও পরের অধ্যায়"></nav>
+</main>
+<footer class="page-footer">
+  <p>বিনামূল্যে শেখার জন্য। ভুল পেলে বা নতুন কেস যোগ করতে চাইলে <a href="https://github.com/mohammadyaksafu/system-design-bangla" target="_blank" rel="noopener">GitHub</a>-এ Issue/PR দিন। 🇧🇩</p>
+  <p>"সমস্যা আগে, টুল পরে।"</p>
+</footer>
+<nav class="bottombar" id="bottombar" aria-label="অধ্যায় নেভিগেশন"></nav>
+<script src="script.js"></script>
+</body>
+</html>

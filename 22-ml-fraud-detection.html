@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b7a5c">
+<title>ডিজাইন কেস: রিয়েল-টাইম Fraud Detection | System Design গল্পে গল্পে</title>
+<meta name="description" content="ঈদের আগে হাটবাজারে অদ্ভুত অর্ডার: একই কার্ড থেকে ৩ মিনিটে ৪০টা দামি মোবাইল, ৪০টা আলাদা ঠিকানায়। চুরি করা কার্ড। ব্যাংক পরে টাকা ফেরত নিলো (chargeback), মো">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>
+  // থিম আর লেখার আকার আগেই সেট করি যেন পেজ লোডে ঝাঁকুনি না হয়
+  (function () {
+    var d = document.documentElement;
+    var t = localStorage.getItem("theme") ||
+      (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    d.setAttribute("data-theme", t);
+    d.setAttribute("data-fs", localStorage.getItem("fs") || "md");
+  })();
+</script>
+</head>
+<body>
+<div id="progress"></div>
+<!-- সব ডায়াগ্রামের জন্য শেয়ার্ড arrow marker -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+    <marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+</svg>
+<header class="topbar">
+  <button class="icon-btn" id="menuBtn" aria-label="সূচিপত্র খুলুন">☰</button>
+  <a class="brand" href="index.html">System Design <span>গল্পে গল্পে</span></a>
+  <div class="top-actions">
+    <button class="icon-btn" id="fontBtn" aria-label="লেখার আকার বদলান">অ<small>±</small></button>
+    <button class="icon-btn" id="themeBtn" aria-label="থিম বদলান">🌓</button>
+  </div>
+</header>
+<nav class="drawer" id="drawer" aria-label="সূচিপত্র"></nav>
+<div class="scrim" id="scrim"></div>
+<main class="page">
+    <section class="chapter" id="ml-fraud">
+      <div class="ch-num">অধ্যায় ২২</div>
+      <h2>ডিজাইন কেস: রিয়েল-টাইম Fraud Detection</h2>
+
+      <div class="story">
+        <p>ঈদের আগে হাটবাজারে অদ্ভুত অর্ডার: একই কার্ড থেকে ৩ মিনিটে ৪০টা দামি মোবাইল, ৪০টা আলাদা ঠিকানায়। চুরি করা কার্ড। ব্যাংক পরে টাকা ফেরত নিলো (chargeback), মোবাইলও গেলো, টাকাও গেলো।</p>
+        <p>প্রথমে টিম নিয়ম লিখলো: "এক কার্ডে এক ঘণ্টায় ৫টার বেশি অর্ডার হলে আটকাও।" প্রতারকরা পরের সপ্তাহেই শিখে ফেললো, এখন তারা ঘণ্টায় ৪টা করে করে। আর একদিন এক সত্যিকারের পাইকারি ক্রেতাকে নিয়ম আটকে দিলো, তিনি রাগ করে চলে গেলেন।</p>
+        <p>শর্ত: প্রতিটা পেমেন্টের সিদ্ধান্ত দিতে হবে <strong>১০০ms-এর মধ্যে</strong>, চেকআউট ধীর করা যাবে না।</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">💂 উপমা: বিমানবন্দরের নিরাপত্তা</span>
+        <p>সব যাত্রীকে আলাদা করে জেরা করলে ফ্লাইট মিস হবে। তাই প্রথমে দ্রুত স্ক্যানার (নিয়ম + মডেল, মিলিসেকেন্ডে)। বেশিরভাগ যাত্রী সোজা চলে যান। সন্দেহজনক হলে ব্যাগ খুলে দেখা (অতিরিক্ত যাচাই, যেমন OTP)। খুব সন্দেহজনক হলে অফিসারের ঘরে (মানুষের রিভিউ)। আর অফিসারের সিদ্ধান্ত থেকে স্ক্যানার আরো ভালো হয় (নতুন লেবেল)।</p>
+      </div>
+
+      <h3>সমস্যাটাকে ML ভাষায়</h3>
+      <ul>
+        <li><strong>কাজ</strong>: Binary classification, "এই লেনদেন fraud হওয়ার সম্ভাবনা কত?" (০ থেকে ১)</li>
+        <li><strong>লেবেল</strong>: chargeback, কাস্টমারের অভিযোগ, রিভিউয়ারের সিদ্ধান্ত। কিন্তু <strong>লেবেল আসে দেরিতে</strong>: chargeback আসতে ৩০-৯০ দিন লাগে!</li>
+        <li><strong>ভারসাম্যহীন ডাটা</strong>: হয়তো ১০,০০০ লেনদেনে ৫টা fraud। "সব ঠিক আছে" বলে দেওয়া মডেলও ৯৯.৯৫% accurate! তাই accuracy অর্থহীন। দেখতে হবে <strong>Precision</strong> (যাদের আটকালাম তাদের কতজন আসলেই প্রতারক) আর <strong>Recall</strong> (সব প্রতারকের কতজনকে ধরলাম)।</li>
+        <li><strong>প্রতিপক্ষ বুদ্ধিমান</strong>: প্রতারকরা মডেলের সাথে মানিয়ে নেয়। তাই ঘন ঘন retraining লাগে।</li>
+      </ul>
+
+      <h3>Feature: আসল শক্তি এখানে</h3>
+      <div class="table-wrap"><table>
+        <tr><th>Feature</th><th>কেন কাজের</th><th>কীভাবে পাবো ১০০ms-এ</th></tr>
+        <tr><td>এই কার্ডে গত ১০ মিনিট / ১ ঘণ্টা / ২৪ ঘণ্টায় কয়টা লেনদেন (velocity)</td><td>চুরি করা কার্ড দ্রুত খরচ হয়</td><td>Kafka stream থেকে Redis-এ কাউন্টার (sorted set দিয়ে sliding window)</td></tr>
+        <tr><td>এই ডিভাইসে কয়টা আলাদা কার্ড ব্যবহার হয়েছে</td><td>একজন প্রতারক অনেক কার্ড</td><td>Redis set / HyperLogLog</td></tr>
+        <tr><td>ডেলিভারি ঠিকানা আর IP-এর দূরত্ব</td><td>ঢাকার কার্ড, বিদেশি IP</td><td>রিকোয়েস্ট থেকে, GeoIP</td></tr>
+        <tr><td>অ্যাকাউন্টের বয়স, আগের সফল অর্ডার</td><td>নতুন অ্যাকাউন্ট বেশি ঝুঁকিপূর্ণ</td><td>Batch feature, Redis-এ</td></tr>
+        <tr><td>অর্ডারের দাম কাস্টমারের গড়ের তুলনায় কত গুণ</td><td>অস্বাভাবিক বড় অর্ডার</td><td>Batch গড় + রিকোয়েস্টের দাম</td></tr>
+      </table></div>
+
+      <h3>আর্কিটেকচার</h3>
+      <figure class="diagram">
+        <svg viewBox="0 0 760 270" role="img" aria-label="Fraud detection architecture">
+          <rect class="box-accent" x="10" y="100" width="120" height="56" rx="10"/><text x="70" y="124" text-anchor="middle" class="label">Payment</text><text x="70" y="143" text-anchor="middle" class="tiny">সার্ভিস</text>
+          <line class="arrow" x1="130" y1="128" x2="186" y2="128" marker-end="url(#arr)"/>
+          <rect class="box-purple" x="190" y="92" width="170" height="72" rx="10"/>
+          <text x="275" y="118" text-anchor="middle" class="label">Fraud Scoring API</text>
+          <text x="275" y="137" text-anchor="middle" class="tiny">নিয়ম + মডেল</text>
+          <text x="275" y="153" text-anchor="middle" class="tiny">timeout ৮০ms</text>
+          <line class="arrow" x1="275" y1="92" x2="275" y2="62" marker-end="url(#arr)"/>
+          <rect class="box-amber" x="200" y="16" width="150" height="44" rx="9"/><text x="275" y="36" text-anchor="middle">Redis</text><text x="275" y="52" text-anchor="middle" class="tiny">online features</text>
+          <line class="arrow" x1="360" y1="128" x2="420" y2="128" marker-end="url(#arr)"/>
+          <rect class="box" x="424" y="100" width="110" height="56" rx="10"/><text x="479" y="124" text-anchor="middle" class="label">স্কোর</text><text x="479" y="143" text-anchor="middle" class="tiny">০.০ – ১.০</text>
+          <line class="arrow" x1="534" y1="115" x2="600" y2="40" marker-end="url(#arr)"/>
+          <line class="arrow" x1="534" y1="128" x2="600" y2="128" marker-end="url(#arr)"/>
+          <line class="arrow" x1="534" y1="141" x2="600" y2="216" marker-end="url(#arr)"/>
+          <rect class="box-accent" x="604" y="18" width="146" height="44" rx="9"/><text x="677" y="38" text-anchor="middle" class="small" style="fill:var(--text)">&lt; ০.৩ → অনুমোদন</text><text x="677" y="54" text-anchor="middle" class="tiny">~৯৭% লেনদেন</text>
+          <rect class="box-amber" x="604" y="106" width="146" height="44" rx="9"/><text x="677" y="126" text-anchor="middle" class="small" style="fill:var(--text)">০.৩–০.৮ → OTP/3DS</text><text x="677" y="142" text-anchor="middle" class="tiny">অতিরিক্ত যাচাই</text>
+          <rect class="box-red" x="604" y="194" width="146" height="44" rx="9"/><text x="677" y="214" text-anchor="middle" class="small" style="fill:var(--text)">&gt; ০.৮ → আটকাও</text><text x="677" y="230" text-anchor="middle" class="tiny">+ রিভিউ queue</text>
+          <rect class="box-blue" x="10" y="210" width="180" height="44" rx="9"/><text x="100" y="230" text-anchor="middle">Kafka: payments</text><text x="100" y="246" text-anchor="middle" class="tiny">সব লেনদেন event</text>
+          <line class="arrow" x1="70" y1="156" x2="80" y2="208" marker-end="url(#arr)"/>
+          <rect class="box-blue" x="230" y="210" width="170" height="44" rx="9"/><text x="315" y="230" text-anchor="middle">Stream processor</text><text x="315" y="246" text-anchor="middle" class="tiny">velocity কাউন্টার</text>
+          <line class="arrow" x1="190" y1="232" x2="228" y2="232" marker-end="url(#arr)"/>
+          <path class="arrow dash" d="M400,222 C440,190 420,80 352,42" marker-end="url(#arr)"/>
+          <rect class="box" x="424" y="210" width="150" height="44" rx="9"/><text x="499" y="230" text-anchor="middle">মানুষের রিভিউ</text><text x="499" y="246" text-anchor="middle" class="tiny">→ নতুন লেবেল</text>
+          <line class="arrow" x1="604" y1="222" x2="576" y2="226" marker-end="url(#arr)"/>
+        </svg>
+        <figcaption>সিদ্ধান্ত sync (১০০ms-এ), কিন্তু feature আপডেট আর শেখা async (Kafka দিয়ে)।</figcaption>
+      </figure>
+
+      <div class="callout tip">
+        <span class="ttl">🔑 ডিজাইনের গুরুত্বপূর্ণ সিদ্ধান্ত</span>
+        <ul>
+          <li><strong>নিয়ম + মডেল একসাথে</strong>: স্পষ্ট নিয়ম (কালো তালিকার কার্ড, নিষিদ্ধ দেশ) সাথে সাথে কাজ করে আর ব্যাখ্যা করা যায়। মডেল ধরে সূক্ষ্ম প্যাটার্ন।</li>
+          <li><strong>তিন স্তরের সিদ্ধান্ত</strong> (অনুমোদন / যাচাই / আটকাও): শুধু হ্যাঁ-না দিলে হয় সত্যিকারের কাস্টমার হারাবেন, নয় প্রতারক ঢুকবে। মাঝের স্তরে সামান্য বাধা দিয়ে দুই দিক রক্ষা।</li>
+          <li><strong>Threshold ব্যবসা ঠিক করে</strong>: একটা fraud মিস করার খরচ (মোবাইলের দাম) বনাম একজন সৎ কাস্টমার আটকানোর খরচ (হারানো বিক্রি, রাগ)। এই হিসাব থেকেই ০.৩ আর ০.৮।</li>
+          <li><strong>Fail open নাকি fail closed?</strong> Fraud সার্ভিস ডাউন বা timeout হলে কী হবে? ছোট অর্ডার অনুমোদন (fail open), বড় অর্ডার OTP চাও। সিদ্ধান্তটা আগে থেকেই লিখে রাখুন।</li>
+          <li><strong>মডেল ছোট ও দ্রুত</strong>: gradient boosted trees (XGBoost/LightGBM) প্রায়ই সেরা পছন্দ: দ্রুত, CPU-তেই চলে, কোন feature কতটা প্রভাব ফেললো ব্যাখ্যা করা যায়।</li>
+          <li><strong>রিভিউ queue</strong>: আটকানো অর্ডার RabbitMQ/ডাটাবেস queue-তে, রিভিউয়ার দেখে সিদ্ধান্ত দেন। সেই সিদ্ধান্ত পরের training-এর লেবেল।</li>
+          <li><strong>দেরিতে আসা লেবেল</strong>: ৯০ দিন অপেক্ষা না করে রিভিউয়ারের লেবেল আর দ্রুত সংকেত (কাস্টমারের অভিযোগ) দিয়ে সাপ্তাহিক retraining।</li>
+        </ul>
+      </div>
+    </section>
+    <nav class="pager" id="pager" aria-label="আগের ও পরের অধ্যায়"></nav>
+</main>
+<footer class="page-footer">
+  <p>বিনামূল্যে শেখার জন্য। ভুল পেলে বা নতুন কেস যোগ করতে চাইলে <a href="https://github.com/mohammadyaksafu/system-design-bangla" target="_blank" rel="noopener">GitHub</a>-এ Issue/PR দিন। 🇧🇩</p>
+  <p>"সমস্যা আগে, টুল পরে।"</p>
+</footer>
+<nav class="bottombar" id="bottombar" aria-label="অধ্যায় নেভিগেশন"></nav>
+<script src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b7a5c">
+<title>শব্দকোষ | System Design গল্পে গল্পে</title>
+<meta name="description" content="শব্দকোষ">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>
+  // থিম আর লেখার আকার আগেই সেট করি যেন পেজ লোডে ঝাঁকুনি না হয়
+  (function () {
+    var d = document.documentElement;
+    var t = localStorage.getItem("theme") ||
+      (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    d.setAttribute("data-theme", t);
+    d.setAttribute("data-fs", localStorage.getItem("fs") || "md");
+  })();
+</script>
+</head>
+<body>
+<div id="progress"></div>
+<!-- সব ডায়াগ্রামের জন্য শেয়ার্ড arrow marker -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+    <marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+</svg>
+<header class="topbar">
+  <button class="icon-btn" id="menuBtn" aria-label="সূচিপত্র খুলুন">☰</button>
+  <a class="brand" href="index.html">System Design <span>গল্পে গল্পে</span></a>
+  <div class="top-actions">
+    <button class="icon-btn" id="fontBtn" aria-label="লেখার আকার বদলান">অ<small>±</small></button>
+    <button class="icon-btn" id="themeBtn" aria-label="থিম বদলান">🌓</button>
+  </div>
+</header>
+<nav class="drawer" id="drawer" aria-label="সূচিপত্র"></nav>
+<div class="scrim" id="scrim"></div>
+<main class="page">
+    <section class="chapter" id="glossary">
+      <div class="ch-num">অধ্যায় ২৯</div>
+      <h2>শব্দকোষ</h2>
+      <div class="gloss">
+        <div><b>Monolith</b>পুরো অ্যাপ এক কোডবেসে, এক ডিপ্লয়ে।</div>
+        <div><b>Microservice</b>ব্যবসায়িক ডোমেইন ধরে ছোট, স্বাধীনভাবে ডিপ্লয়যোগ্য সার্ভিস।</div>
+        <div><b>Container</b>অ্যাপ + নির্ভরতা একসাথে প্যাক করা, হালকা ও পোর্টেবল।</div>
+        <div><b>Image</b>Container বানানোর অপরিবর্তনীয় টেমপ্লেট।</div>
+        <div><b>Volume</b>Container-এর বাইরে স্থায়ী ডাটা সংরক্ষণ।</div>
+        <div><b>Queue</b>কাজের তালিকা; একটা মেসেজ সাধারণত একজন worker নেয়।</div>
+        <div><b>Worker</b>পেছনে (background) queue থেকে কাজ নিয়ে করে এমন প্রসেস।</div>
+        <div><b>Idempotent</b>একই অপারেশন বারবার করলেও ফল একবারের মতোই।</div>
+        <div><b>Dead Letter Queue</b>বারবার fail হওয়া মেসেজের আলাদা জায়গা।</div>
+        <div><b>Event</b>অতীতে ঘটে যাওয়া কোনো ঘটনার অপরিবর্তনীয় রেকর্ড।</div>
+        <div><b>Topic / Partition</b>Kafka-তে event-এর বিভাগ / সমান্তরাল পড়ার জন্য ভাগ।</div>
+        <div><b>Consumer Group</b>একসাথে একটা topic পড়ে এমন consumer-দের দল।</div>
+        <div><b>Offset</b>কোন event পর্যন্ত পড়া হয়েছে তার বুকমার্ক।</div>
+        <div><b>ACID</b>Atomicity, Consistency, Isolation, Durability — নির্ভরযোগ্য transaction।</div>
+        <div><b>Eventual Consistency</b>ডাটা সাথে সাথে না, কিছুক্ষণ পরে সব জায়গায় মিলবে।</div>
+        <div><b>Polyglot Persistence</b>ডাটার ধরন অনুযায়ী ভিন্ন ভিন্ন ডাটাবেস।</div>
+        <div><b>Saga</b>একাধিক সার্ভিস জুড়ে কাজ, fail হলে ক্ষতিপূরণমূলক ধাপ।</div>
+        <div><b>Outbox Pattern</b>মূল ডাটার সাথে একই transaction-এ event লেখা, পরে পাঠানো।</div>
+        <div><b>CDC</b>Change Data Capture — DB-র পরিবর্তন স্ট্রিম হিসেবে ধরা।</div>
+        <div><b>API Gateway</b>সব ক্লায়েন্ট রিকোয়েস্টের একক প্রবেশদ্বার।</div>
+        <div><b>Circuit Breaker</b>বারবার fail হওয়া সার্ভিসে কিছুক্ষণ call বন্ধ রাখা।</div>
+        <div><b>Load Balancer</b>ট্রাফিক অনেক সার্ভারে ভাগ করে দেয়, অসুস্থ সার্ভার বাদ দেয়।</div>
+        <div><b>Horizontal / Vertical Scaling</b>আরো মেশিন যোগ করা / একটা মেশিনকে বড় করা।</div>
+        <div><b>Stateless</b>সার্ভার নিজের ভেতরে ইউজারের অবস্থা রাখে না, তাই যেকোনো কপি কাজ করতে পারে।</div>
+        <div><b>TTL</b>Time To Live: cache-এ ডাটা কতক্ষণ থাকবে।</div>
+        <div><b>Cache Stampede</b>Cache expire হতেই সবাই একসাথে DB-তে ছুটে যাওয়া।</div>
+        <div><b>CDN</b>ইউজারের কাছের সার্ভার থেকে static ফাইল পাঠানো।</div>
+        <div><b>Read Replica</b>মূল DB-র শুধু পড়ার কপি।</div>
+        <div><b>Replication Lag</b>Primary-র পরিবর্তন Replica-তে পৌঁছাতে যে দেরি হয়।</div>
+        <div><b>Sharding</b>একটা key দিয়ে ডাটা ভাগ করে আলাদা মেশিনে রাখা।</div>
+        <div><b>Hot Shard</b>একটা shard-এ অস্বাভাবিক বেশি লোড।</div>
+        <div><b>Rate Limiting</b>নির্দিষ্ট সময়ে সর্বোচ্চ কতগুলো রিকোয়েস্ট নেওয়া হবে তার সীমা।</div>
+        <div><b>Bulkhead</b>রিসোর্স আলাদা কক্ষে ভাগ করা, যাতে একটার সমস্যা অন্যটায় না ছড়ায়।</div>
+        <div><b>Pod / Deployment</b>Kubernetes-এর ছোট একক / কতগুলো Pod কোন ভার্সনে চলবে তার ঘোষণা।</div>
+        <div><b>HPA</b>লোড অনুযায়ী স্বয়ংক্রিয়ভাবে Pod বাড়ানো-কমানো।</div>
+        <div><b>Trace / Span</b>একটা রিকোয়েস্টের পুরো যাত্রা / সেই যাত্রার একটা ধাপ।</div>
+        <div><b>SLO / Error Budget</b>নির্ভরযোগ্যতার লক্ষ্য / লক্ষ্যের মধ্যে কতটা ব্যর্থতা সহ্য করা যায়।</div>
+        <div><b>p99 Latency</b>৯৯% রিকোয়েস্ট এর চেয়ে দ্রুত শেষ হয়। সবচেয়ে খারাপ অভিজ্ঞতা বোঝায়।</div>
+        <div><b>CAP Theorem</b>নেটওয়ার্ক ভাগ হলে Consistency আর Availability-র মধ্যে একটা বাছতে হয়।</div>
+        <div><b>Sorted Set</b>Redis-এ স্কোর অনুযায়ী সাজানো সেট, leaderboard-এর জন্য।</div>
+        <div><b>Eviction Policy</b>Redis-এর মেমোরি ভরলে কোন key মুছবে তার নিয়ম।</div>
+        <div><b>Exchange / Binding</b>RabbitMQ-র বাছাই ঘর / কোন queue কোন মেসেজ নেবে তার নিয়ম।</div>
+        <div><b>Ack / Prefetch</b>"কাজ শেষ" নিশ্চিতকরণ / একসাথে কতগুলো মেসেজ হাতে নেবে।</div>
+        <div><b>Process / Thread</b>নিজস্ব memory-ওয়ালা চালু প্রোগ্রাম / একই memory শেয়ার করা কাজের ধারা।</div>
+        <div><b>Context Switch</b>CPU এক কাজ থামিয়ে আরেকটা ধরা, এতে খরচ আছে।</div>
+        <div><b>Event Loop</b>এক thread-এ অপেক্ষার কাজগুলো পালাক্রমে সামলানো।</div>
+        <div><b>GIL</b>Python-এ একসাথে একটা thread-ই কোড চালানোর তালা।</div>
+        <div><b>Race Condition</b>ফল নির্ভর করে কে আগে চললো তার উপর, এমন বাগ।</div>
+        <div><b>Mutex / Semaphore</b>একজন / নির্দিষ্ট সংখ্যক জনকে ঢুকতে দেওয়ার তালা।</div>
+        <div><b>Deadlock</b>সবাই একে অপরের ধরে রাখা জিনিসের অপেক্ষায়, কেউ এগোয় না।</div>
+        <div><b>Virtual Memory / Page</b>প্রতিটা process-এর নিজস্ব কাল্পনিক memory / তার ছোট ভাগ।</div>
+        <div><b>OOM Killer</b>Memory শেষ হলে Linux যে process মেরে ফেলে।</div>
+        <div><b>epoll</b>হাজারো connection-এর কোনটা প্রস্তুত, OS-কে জিজ্ঞেস করার উপায়।</div>
+        <div><b>fsync</b>ডাটা সত্যিই ডিস্কে লেখা হয়েছে, নিশ্চিত করা।</div>
+        <div><b>Namespaces / cgroups</b>Container-এর দেয়াল / resource-এর মিটার ও সীমা।</div>
+        <div><b>Feature Store</b>Training আর serving-এ একই feature দেওয়ার ব্যবস্থা।</div>
+        <div><b>Training-Serving Skew</b>Training আর প্রোডাকশনে feature আলাদাভাবে হিসাব হওয়া।</div>
+        <div><b>Embedding</b>কোনো জিনিসকে অর্থপূর্ণ সংখ্যার তালিকা হিসেবে প্রকাশ।</div>
+        <div><b>ANN / Vector DB</b>কাছাকাছি embedding দ্রুত খোঁজার পদ্ধতি / ডাটাবেস।</div>
+        <div><b>Cold Start</b>নতুন ইউজার বা প্রোডাক্টের কোনো ইতিহাস না থাকা।</div>
+        <div><b>Precision / Recall</b>যাদের ধরলাম তার কত ভাগ সঠিক / সব আসলের কত ভাগ ধরলাম।</div>
+        <div><b>Drift</b>সময়ের সাথে ডাটা বা সম্পর্ক বদলে মডেল পুরনো হওয়া।</div>
+        <div><b>Shadow / Canary</b>লুকিয়ে আসল ট্রাফিকে চালানো / অল্প ইউজারকে দিয়ে শুরু।</div>
+        <div><b>RAG</b>প্রাসঙ্গিক ডকুমেন্ট খুঁজে LLM-কে দিয়ে উত্তর তৈরি।</div>
+        <div><b>Hallucination</b>LLM-এর আত্মবিশ্বাসের সাথে বানানো ভুল তথ্য।</div>
+        <div><b>Prompt Injection</b>ইনপুটের মধ্যে লুকানো নির্দেশ দিয়ে LLM-কে বিপথে নেওয়া।</div>
+        <div><b>Distributed Monolith</b>নামে Microservice, কাজে জড়ানো Monolith — এড়িয়ে চলুন।</div>
+      </div>
+
+      <h3>পরের ধাপে কী পড়বেন</h3>
+      <ul>
+        <li><em>Designing Data-Intensive Applications</em> — Martin Kleppmann (ডাটাবেস, Kafka, consistency-র বাইবেল)</li>
+        <li><em>Building Microservices</em> — Sam Newman</li>
+        <li><a href="https://docs.docker.com/get-started/" target="_blank" rel="noopener">Docker Get Started</a> · <a href="https://kafka.apache.org/documentation/" target="_blank" rel="noopener">Apache Kafka Docs</a> · <a href="https://microservices.io/patterns/" target="_blank" rel="noopener">microservices.io patterns</a></li>
+      </ul>
+    </section>
+    <nav class="pager" id="pager" aria-label="আগের ও পরের অধ্যায়"></nav>
+</main>
+<footer class="page-footer">
+  <p>বিনামূল্যে শেখার জন্য। ভুল পেলে বা নতুন কেস যোগ করতে চাইলে <a href="https://github.com/mohammadyaksafu/system-design-bangla" target="_blank" rel="noopener">GitHub</a>-এ Issue/PR দিন। 🇧🇩</p>
+  <p>"সমস্যা আগে, টুল পরে।"</p>
+</footer>
+<nav class="bottombar" id="bottombar" aria-label="অধ্যায় নেভিগেশন"></nav>
+<script src="script.js"></script>
+</body>
+</html>

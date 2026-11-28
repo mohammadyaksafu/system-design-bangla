@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b7a5c">
+<title>Microservice: ঈদের সেলে ধস | System Design গল্পে গল্পে</title>
+<meta name="description" content="দুই বছর পর। হাটবাজার এখন সারা দেশে ডেলিভারি দেয়। টিমে ৩৫ জন ইঞ্জিনিয়ার, ৫টা টিম — Catalog, Order, Payment, Delivery, Notification।">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>
+  // থিম আর লেখার আকার আগেই সেট করি যেন পেজ লোডে ঝাঁকুনি না হয়
+  (function () {
+    var d = document.documentElement;
+    var t = localStorage.getItem("theme") ||
+      (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    d.setAttribute("data-theme", t);
+    d.setAttribute("data-fs", localStorage.getItem("fs") || "md");
+  })();
+</script>
+</head>
+<body>
+<div id="progress"></div>
+<!-- সব ডায়াগ্রামের জন্য শেয়ার্ড arrow marker -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+    <marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+</svg>
+<header class="topbar">
+  <button class="icon-btn" id="menuBtn" aria-label="সূচিপত্র খুলুন">☰</button>
+  <a class="brand" href="index.html">System Design <span>গল্পে গল্পে</span></a>
+  <div class="top-actions">
+    <button class="icon-btn" id="fontBtn" aria-label="লেখার আকার বদলান">অ<small>±</small></button>
+    <button class="icon-btn" id="themeBtn" aria-label="থিম বদলান">🌓</button>
+  </div>
+</header>
+<nav class="drawer" id="drawer" aria-label="সূচিপত্র"></nav>
+<div class="scrim" id="scrim"></div>
+<main class="page">
+    <section class="chapter" id="microservice">
+      <div class="ch-num">অধ্যায় ৪</div>
+      <h2>Microservice: ঈদের সেলে ধস</h2>
+
+      <div class="story">
+        <p>দুই বছর পর। হাটবাজার এখন সারা দেশে ডেলিভারি দেয়। টিমে ৩৫ জন ইঞ্জিনিয়ার, ৫টা টিম — Catalog, Order, Payment, Delivery, Notification।</p>
+        <p>ঈদের মেগা সেলের দিন সকাল ১০টা। হঠাৎ পুরো সাইট ডাউন! খুঁজে দেখা গেলো, "সার্চ" ফিচারের একটা ভারী query সব CPU খেয়ে ফেলেছে — আর যেহেতু সব এক অ্যাপে, তাই পেমেন্টও বন্ধ, অর্ডারও বন্ধ। একটা ছোট ফিচারের জন্য কোটি টাকার বিক্রি মিস।</p>
+        <p>এদিকে আরো সমস্যা:</p>
+        <ul>
+          <li>Payment টিম একটা ছোট বাগ ফিক্স করলেও পুরো অ্যাপ আবার ডিপ্লয় করতে হয় — আর সেজন্য বাকি ৪ টিমের অনুমতি লাগে। সপ্তাহে একবারের বেশি রিলিজ সম্ভব না।</li>
+          <li>সার্চে ১০ গুণ বেশি ট্রাফিক, কিন্তু স্কেল করতে হলে পুরো অ্যাপের ১০টা কপি চালাতে হয় — অকারণে টাকা খরচ।</li>
+          <li>কোডবেস ৮ লাখ লাইন। নতুন কেউ এলে বুঝতে ৩ মাস লাগে।</li>
+        </ul>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">🏥 উপমা: গ্রামের ডাক্তার বনাম বড় হাসপাতাল</span>
+        <p>গ্রামের এক ডাক্তার সব রোগ দেখেন — জ্বর, দাঁত, হাড়ভাঙা। রোগী কম হলে এটাই সেরা: সহজ, সস্তা, এক জায়গায় সব। কিন্তু শহরের বড় হাসপাতালে আলাদা বিভাগ — কার্ডিওলজি, অর্থোপেডিক, ডেন্টাল। প্রতিটা বিভাগের নিজস্ব ডাক্তার, নিজস্ব রেকর্ড, নিজস্ব সময়সূচি। ডেন্টালে ভিড় হলে কার্ডিওলজি বন্ধ হয় না।</p>
+        <p>কিন্তু খেয়াল করুন — বড় হাসপাতালে রিসেপশন, রেফারেল, বিভাগের মধ্যে ফাইল চালাচালি — এসবের জন্য আলাদা ব্যবস্থাপনা লাগে। <strong>Microservice-এর এটাই দাম।</strong></p>
+      </div>
+
+      <p><strong>Microservice</strong> মানে বড় অ্যাপকে ব্যবসায়িক সীমানা (business domain) ধরে ছোট ছোট স্বাধীন সার্ভিসে ভাগ করা। প্রতিটা সার্ভিস:</p>
+      <ul>
+        <li>আলাদাভাবে ডিপ্লয় করা যায়</li>
+        <li>আলাদাভাবে স্কেল করা যায়</li>
+        <li>একটা টিমের মালিকানায় থাকে</li>
+        <li><strong>নিজের ডাটাবেস</strong> রাখে (Database per Service) — অন্য সার্ভিস সরাসরি সেই DB-তে হাত দিতে পারে না, API দিয়ে চাইতে হয়</li>
+      </ul>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 760 300" role="img" aria-label="Microservices with API gateway">
+          <rect class="box-blue" x="300" y="8" width="160" height="40" rx="9"/>
+          <text x="380" y="34" text-anchor="middle" class="label">👤 মোবাইল / ওয়েব</text>
+          <line class="arrow" x1="380" y1="48" x2="380" y2="72" marker-end="url(#arr)"/>
+          <rect class="box-accent" x="260" y="76" width="240" height="44" rx="9"/>
+          <text x="380" y="103" text-anchor="middle" class="label">🚪 API Gateway (auth, rate limit)</text>
+          <line class="arrow" x1="300" y1="120" x2="90" y2="156" marker-end="url(#arr)"/>
+          <line class="arrow" x1="340" y1="120" x2="280" y2="156" marker-end="url(#arr)"/>
+          <line class="arrow" x1="420" y1="120" x2="480" y2="156" marker-end="url(#arr)"/>
+          <line class="arrow" x1="460" y1="120" x2="670" y2="156" marker-end="url(#arr)"/>
+          <rect class="box-purple" x="20" y="160" width="150" height="50" rx="9"/><text x="95" y="190" text-anchor="middle" class="label">Catalog</text>
+          <rect class="box-purple" x="210" y="160" width="150" height="50" rx="9"/><text x="285" y="190" text-anchor="middle" class="label">Order</text>
+          <rect class="box-purple" x="400" y="160" width="150" height="50" rx="9"/><text x="475" y="190" text-anchor="middle" class="label">Payment</text>
+          <rect class="box-purple" x="590" y="160" width="150" height="50" rx="9"/><text x="665" y="190" text-anchor="middle" class="label">Delivery</text>
+          <line class="arrow" x1="95" y1="210" x2="95" y2="238" marker-end="url(#arr)"/>
+          <line class="arrow" x1="285" y1="210" x2="285" y2="238" marker-end="url(#arr)"/>
+          <line class="arrow" x1="475" y1="210" x2="475" y2="238" marker-end="url(#arr)"/>
+          <line class="arrow" x1="665" y1="210" x2="665" y2="238" marker-end="url(#arr)"/>
+          <rect class="box-amber" x="35" y="242" width="120" height="44" rx="9"/><text x="95" y="269" text-anchor="middle">MongoDB</text>
+          <rect class="box-amber" x="225" y="242" width="120" height="44" rx="9"/><text x="285" y="269" text-anchor="middle">PostgreSQL</text>
+          <rect class="box-amber" x="415" y="242" width="120" height="44" rx="9"/><text x="475" y="269" text-anchor="middle">PostgreSQL</text>
+          <rect class="box-amber" x="605" y="242" width="120" height="44" rx="9"/><text x="665" y="269" text-anchor="middle">PostGIS</text>
+        </svg>
+        <figcaption>চিত্র ৪: প্রতিটা সার্ভিস স্বাধীন, প্রতিটার নিজের ডাটাবেস। Gateway সব রিকোয়েস্ট সঠিক সার্ভিসে পাঠায়।</figcaption>
+      </figure>
+
+      <h3>Microservice-এর লুকানো দাম (এটা ভালো করে পড়ুন!)</h3>
+      <div class="table-wrap"><table>
+        <tr><th>Monolith-এ যা সহজ ছিলো</th><th>Microservice-এ যা কঠিন হয়ে যায়</th></tr>
+        <tr><td>একটা function call — ন্যানোসেকেন্ডে, কখনো fail করে না</td><td>নেটওয়ার্ক call — ধীর, timeout হতে পারে, সার্ভিস ডাউন থাকতে পারে</td></tr>
+        <tr><td>একটা DB transaction-এ অর্ডার + পেমেন্ট + স্টক একসাথে</td><td>তিন ডাটাবেস — "অর্ধেক সফল" অবস্থা সামলাতে Saga প্যাটার্ন লাগে</td></tr>
+        <tr><td>একটা লগ ফাইল দেখলেই বাগ পাওয়া যায়</td><td>৮টা সার্ভিসের লগ জোড়া লাগাতে Distributed Tracing লাগে</td></tr>
+        <tr><td>একটা ডিপ্লয়</td><td>২০টা পাইপলাইন, Kubernetes, service discovery, monitoring</td></tr>
+        <tr><td>৩ জনের টিমও চালাতে পারে</td><td>শক্ত DevOps সংস্কৃতি আর অভিজ্ঞ টিম লাগে</td></tr>
+      </table></div>
+
+      <div class="split">
+        <div class="yes">
+          <h4>✅ কখন Microservice</h4>
+          <ul>
+            <li>অনেকগুলো টিম একই কোডবেসে একে অপরকে আটকে দিচ্ছে</li>
+            <li>বিভিন্ন অংশের স্কেলিং চাহিদা খুব আলাদা (সার্চ ১০০x, অ্যাডমিন ১x)</li>
+            <li>একটা অংশের ক্র্যাশ বাকিদের থেকে আলাদা রাখা জরুরি (fault isolation)</li>
+            <li>ব্যবসার ডোমেইন স্পষ্ট ও স্থিতিশীল — সীমানা কোথায় টানবেন জানেন</li>
+            <li>কোনো অংশে আলাদা প্রযুক্তি দরকার (যেমন ML-এর জন্য Python)</li>
+          </ul>
+        </div>
+        <div class="no">
+          <h4>❌ কখন Microservice না</h4>
+          <ul>
+            <li>নতুন স্টার্টআপ, প্রোডাক্ট এখনো খুঁজছে কী বানাবে</li>
+            <li>টিম ছোট (মোটামুটি ১০-১৫ জনের কম)</li>
+            <li>DevOps, monitoring, CI/CD-এর ভিত্তি এখনো নেই</li>
+            <li>শুধু "বড় কোম্পানিরা করে" বলে</li>
+            <li>সার্ভিসগুলো এত জড়ানো যে সবসময় একসাথে ডিপ্লয় করতে হয় — একে বলে <strong>Distributed Monolith</strong>, দুই দুনিয়ার খারাপটা</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout solution">
+        <span class="ttl">✅ রহিমের সিদ্ধান্ত: ধাপে ধাপে কাটা (Strangler Fig Pattern)</span>
+        <p>রহিম একদিনে সব ভাঙেনি। প্রথমে সবচেয়ে সমস্যাযুক্ত অংশ — <strong>Search/Catalog</strong> — আলাদা করলো। তারপর Payment (কারণ এর নিরাপত্তা ও নির্ভরযোগ্যতার চাহিদা আলাদা)। বাকি অংশ এখনো Monolith-এ — এবং তাতে কোনো সমস্যা নেই। একে বলে <strong>Modular Monolith → ধীরে ধীরে Microservice</strong>।</p>
+      </div>
+    </section>
+    <nav class="pager" id="pager" aria-label="আগের ও পরের অধ্যায়"></nav>
+</main>
+<footer class="page-footer">
+  <p>বিনামূল্যে শেখার জন্য। ভুল পেলে বা নতুন কেস যোগ করতে চাইলে <a href="https://github.com/mohammadyaksafu/system-design-bangla" target="_blank" rel="noopener">GitHub</a>-এ Issue/PR দিন। 🇧🇩</p>
+  <p>"সমস্যা আগে, টুল পরে।"</p>
+</footer>
+<nav class="bottombar" id="bottombar" aria-label="অধ্যায় নেভিগেশন"></nav>
+<script src="script.js"></script>
+</body>
+</html>

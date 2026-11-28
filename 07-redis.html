@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b7a5c">
+<title>Redis: হাটবাজারের সুইস আর্মি নাইফ | System Design গল্পে গল্পে</title>
+<meta name="description" content="হাটবাজারে Redis এসেছিলো শুধু cache হিসেবে। কিন্তু টিম ধীরে ধীরে আবিষ্কার করলো, এই একটা টুল দিয়ে আরো অনেক সমস্যা মেটে:">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>
+  // থিম আর লেখার আকার আগেই সেট করি যেন পেজ লোডে ঝাঁকুনি না হয়
+  (function () {
+    var d = document.documentElement;
+    var t = localStorage.getItem("theme") ||
+      (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    d.setAttribute("data-theme", t);
+    d.setAttribute("data-fs", localStorage.getItem("fs") || "md");
+  })();
+</script>
+</head>
+<body>
+<div id="progress"></div>
+<!-- সব ডায়াগ্রামের জন্য শেয়ার্ড arrow marker -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+    <marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+</svg>
+<header class="topbar">
+  <button class="icon-btn" id="menuBtn" aria-label="সূচিপত্র খুলুন">☰</button>
+  <a class="brand" href="index.html">System Design <span>গল্পে গল্পে</span></a>
+  <div class="top-actions">
+    <button class="icon-btn" id="fontBtn" aria-label="লেখার আকার বদলান">অ<small>±</small></button>
+    <button class="icon-btn" id="themeBtn" aria-label="থিম বদলান">🌓</button>
+  </div>
+</header>
+<nav class="drawer" id="drawer" aria-label="সূচিপত্র"></nav>
+<div class="scrim" id="scrim"></div>
+<main class="page">
+    <section class="chapter" id="redis">
+      <div class="ch-num">অধ্যায় ৭</div>
+      <h2>Redis: হাটবাজারের সুইস আর্মি নাইফ</h2>
+
+      <div class="story">
+        <p>হাটবাজারে Redis এসেছিলো শুধু cache হিসেবে। কিন্তু টিম ধীরে ধীরে আবিষ্কার করলো, এই একটা টুল দিয়ে আরো অনেক সমস্যা মেটে:</p>
+        <ul>
+          <li>OTP ৫ মিনিট পর নিজে থেকেই মুছে যেতে হবে</li>
+          <li>"এই সপ্তাহের সেরা ১০ বিক্রেতা" লাইভ দেখাতে হবে</li>
+          <li>একই কুপন দুইজন যেন একসাথে ব্যবহার করতে না পারে</li>
+          <li>রাইডারের কাছের ৩ কিমির মধ্যে কোন কোন অর্ডার আছে</li>
+        </ul>
+        <p>করিম প্রতিটার জন্য আলাদা টুল খুঁজছিলো। সুমি বললো, <em>"দাঁড়াও, Redis-এর data structure গুলো আগে দেখি।"</em></p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">🔪 উপমা: সুইস আর্মি নাইফ আর টেবিলের ড্রয়ার</span>
+        <p>Redis হলো আপনার পড়ার টেবিলের ড্রয়ার। যা প্রতি মুহূর্তে লাগে সেটা এখানে রাখেন, হাত বাড়ালেই পান (মেমোরিতে থাকে বলে মাইক্রোসেকেন্ডে)। কিন্তু ড্রয়ার ছোট, আলমারির (ডাটাবেস) মতো সব কিছু রাখা যায় না। আর এই ড্রয়ারে শুধু খোপ না, ছুরি, কাঁচি, স্ক্রু-ড্রাইভারের মতো আলাদা আলাদা টুল আছে। সেগুলোই Redis-এর <strong>data structure</strong>।</p>
+      </div>
+
+      <h3>Redis-এর data structure, আর কোনটা কোন সমস্যার সমাধান</h3>
+      <div class="table-wrap"><table>
+        <tr><th>Structure</th><th>কী</th><th>হাটবাজারে ব্যবহার</th><th>Command</th></tr>
+        <tr><td><strong>String</strong></td><td>একটা key → একটা মান, TTL সহ</td><td>Cache, OTP, কাউন্টার</td><td><code class="inline">SET otp:017.. 4821 EX 300</code></td></tr>
+        <tr><td><strong>Hash</strong></td><td>key-এর ভেতরে ছোট ছোট field</td><td>ইউজার session, কার্ট</td><td><code class="inline">HSET cart:42 sku-9 2</code></td></tr>
+        <tr><td><strong>List</strong></td><td>ক্রমানুসারে সাজানো তালিকা</td><td>সাধারণ job queue, সাম্প্রতিক দেখা প্রোডাক্ট</td><td><code class="inline">LPUSH</code> / <code class="inline">BRPOP</code></td></tr>
+        <tr><td><strong>Set</strong></td><td>অনন্য সদস্যের দল</td><td>কে কে কুপন ব্যবহার করেছে, অনলাইন ইউজার</td><td><code class="inline">SADD</code> / <code class="inline">SISMEMBER</code></td></tr>
+        <tr><td><strong>Sorted Set</strong></td><td>স্কোর অনুযায়ী সাজানো set</td><td>Leaderboard, ট্রেন্ডিং প্রোডাক্ট, rate limit window</td><td><code class="inline">ZINCRBY</code> / <code class="inline">ZREVRANGE</code></td></tr>
+        <tr><td><strong>Geo</strong></td><td>অক্ষাংশ-দ্রাঘিমাংশ</td><td>কাছের রাইডার/অর্ডার খোঁজা</td><td><code class="inline">GEOADD</code> / <code class="inline">GEOSEARCH</code></td></tr>
+        <tr><td><strong>Stream</strong></td><td>ছোট Kafka-র মতো log, consumer group সহ</td><td>হালকা event pipeline</td><td><code class="inline">XADD</code> / <code class="inline">XREADGROUP</code></td></tr>
+        <tr><td><strong>Pub/Sub</strong></td><td>"এখন যে শুনছে" তাকে মেসেজ, জমা থাকে না</td><td>লাইভ নোটিফিকেশন, chat</td><td><code class="inline">PUBLISH</code> / <code class="inline">SUBSCRIBE</code></td></tr>
+        <tr><td><strong>HyperLogLog</strong></td><td>খুব কম মেমোরিতে আনুমানিক unique গণনা</td><td>আজ কতজন আলাদা ভিজিটর</td><td><code class="inline">PFADD</code> / <code class="inline">PFCOUNT</code></td></tr>
+      </table></div>
+
+      <h3>কোডে চারটা বাস্তব সমাধান</h3>
+      <div class="code"><div class="code-head"><span>redis-recipes.js</span><button class="copy">কপি</button></div><pre><span class="c-c">// ১. OTP — ৫ মিনিট পর নিজে থেকেই মুছে যাবে</span>
+<span class="c-k">await</span> redis.set(<span class="c-s">`otp:${phone}`</span>, code, <span class="c-s">"EX"</span>, 300);
+
+<span class="c-c">// ২. সেরা বিক্রেতা leaderboard — প্রতিটা বিক্রিতে স্কোর বাড়াও</span>
+<span class="c-k">await</span> redis.zincrby(<span class="c-s">"top-sellers:week-48"</span>, order.total, order.sellerId);
+<span class="c-k">const</span> top10 = <span class="c-k">await</span> redis.zrevrange(<span class="c-s">"top-sellers:week-48"</span>, 0, 9, <span class="c-s">"WITHSCORES"</span>);
+
+<span class="c-c">// ৩. Distributed lock — একই কুপন দুইজন একসাথে না</span>
+<span class="c-k">const</span> ok = <span class="c-k">await</span> redis.set(<span class="c-s">`lock:coupon:${code}`</span>, requestId, <span class="c-s">"NX"</span>, <span class="c-s">"PX"</span>, 5000);
+<span class="c-k">if</span> (!ok) <span class="c-k">throw new</span> Error(<span class="c-s">"অন্য কেউ এই মুহূর্তে কুপনটা ব্যবহার করছে"</span>);
+<span class="c-c">// কাজ শেষে শুধু নিজের lock মুছবো (Lua script দিয়ে requestId মিলিয়ে)</span>
+
+<span class="c-c">// ৪. রাইডারের ৩ কিমির মধ্যে অর্ডার</span>
+<span class="c-k">await</span> redis.geoadd(<span class="c-s">"pending-orders"</span>, lng, lat, orderId);
+<span class="c-k">const</span> near = <span class="c-k">await</span> redis.geosearch(<span class="c-s">"pending-orders"</span>,
+  <span class="c-s">"FROMLONLAT"</span>, riderLng, riderLat, <span class="c-s">"BYRADIUS"</span>, 3, <span class="c-s">"km"</span>, <span class="c-s">"ASC"</span>);</pre></div>
+
+      <div class="callout tip">
+        <span class="ttl">🧠 Redis এত দ্রুত কেন? আর atomic কেন?</span>
+        <ul>
+          <li><strong>সব ডাটা RAM-এ।</strong> ডিস্কের চেয়ে হাজার গুণ দ্রুত।</li>
+          <li><strong>Command চালায় একটা thread-এ, একটার পর একটা।</strong> তাই <code class="inline">INCR</code> বা <code class="inline">DECR</code> করার সময় অন্য কেউ মাঝখানে ঢুকতে পারে না। Race condition ছাড়াই কাউন্টার, স্টক, rate limit করা যায়। (OS অংশে race condition বিস্তারিত দেখবো।)</li>
+          <li>একাধিক command একসাথে atomic করতে চাইলে <strong>Lua script</strong> বা <code class="inline">MULTI/EXEC</code>।</li>
+        </ul>
+      </div>
+
+      <h3>ডাটা কি হারিয়ে যাবে? Persistence ও Eviction</h3>
+      <ul>
+        <li><strong>RDB snapshot</strong>: কিছুক্ষণ পরপর পুরো ডাটার ছবি ডিস্কে। দ্রুত, কিন্তু শেষ snapshot-এর পরের ডাটা ক্র্যাশে হারাতে পারে।</li>
+        <li><strong>AOF (Append Only File)</strong>: প্রতিটা লেখা ডিস্কের লগে। নিরাপদ, কিন্তু একটু ধীর। <code class="inline">appendfsync everysec</code> দিলে সর্বোচ্চ ১ সেকেন্ডের ডাটা ঝুঁকিতে।</li>
+        <li><strong>Eviction policy</strong>: মেমোরি ভরে গেলে কী মুছবে? Cache-এর জন্য <code class="inline">allkeys-lru</code> (সবচেয়ে কম সম্প্রতি ব্যবহৃত মুছে দাও)। কিন্তু queue বা lock-এর জন্য <code class="inline">noeviction</code>, নাহলে জরুরি ডাটা নীরবে উধাও হবে!</li>
+        <li><strong>High availability</strong>: Redis Sentinel (একটা primary + replica, স্বয়ংক্রিয় failover) বা Redis Cluster (ডাটা ১৬,৩৮৪টা slot-এ ভাগ, অনেক মেশিনে)।</li>
+      </ul>
+
+      <div class="split">
+        <div class="yes">
+          <h4>✅ কখন Redis</h4>
+          <ul>
+            <li>Cache, session, OTP, rate limit</li>
+            <li>Leaderboard, কাউন্টার, ট্রেন্ডিং</li>
+            <li>ছোট-মাঝারি job queue (BullMQ, Sidekiq, Celery)</li>
+            <li>Distributed lock (সাবধানে)</li>
+            <li>জিও সার্চ, লাইভ pub/sub</li>
+          </ul>
+        </div>
+        <div class="no">
+          <h4>❌ কখন Redis না</h4>
+          <ul>
+            <li>টাকা-পয়সা বা অর্ডারের <em>একমাত্র</em> কপি রাখতে। Source of truth হবে আসল ডাটাবেস</li>
+            <li>ডাটা RAM-এর চেয়ে অনেক বড়</li>
+            <li>জটিল query, join, report দরকার</li>
+            <li>মেসেজ কখনো হারানো যাবে না, আর replay লাগবে: Kafka বা RabbitMQ ভালো</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout problem">
+        <span class="ttl">⚠️ বাস্তবে যে ভুলগুলো হয়</span>
+        <ul>
+          <li><code class="inline">KEYS *</code> প্রোডাকশনে চালানো। Redis একটা thread-এ চলে, তাই লাখো key স্ক্যান করার সময় বাকি সব আটকে যায়। <code class="inline">SCAN</code> ব্যবহার করুন।</li>
+          <li>TTL ছাড়া cache key। মেমোরি ধীরে ধীরে ভরে যায়।</li>
+          <li>একটা key-তে বিশাল ডাটা ("big key"), যেমন ১০ লাখ সদস্যের set। মুছতে বা পড়তে গেলে Redis থমকে যায়।</li>
+          <li>Pub/Sub-কে নির্ভরযোগ্য queue ভাবা। কেউ না শুনলে মেসেজ হারিয়ে যায়।</li>
+        </ul>
+      </div>
+    </section>
+    <nav class="pager" id="pager" aria-label="আগের ও পরের অধ্যায়"></nav>
+</main>
+<footer class="page-footer">
+  <p>বিনামূল্যে শেখার জন্য। ভুল পেলে বা নতুন কেস যোগ করতে চাইলে <a href="https://github.com/mohammadyaksafu/system-design-bangla" target="_blank" rel="noopener">GitHub</a>-এ Issue/PR দিন। 🇧🇩</p>
+  <p>"সমস্যা আগে, টুল পরে।"</p>
+</footer>
+<nav class="bottombar" id="bottombar" aria-label="অধ্যায় নেভিগেশন"></nav>
+<script src="script.js"></script>
+</body>
+</html>

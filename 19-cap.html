@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b7a5c">
+<title>CAP Theorem ও Consistency: শেষ জামদানিটা কার? | System Design গল্পে গল্পে</title>
+<meta name="description" content="হাটবাজারের দুইটা গুদাম, ঢাকা আর চট্টগ্রাম। প্রতিটার নিজস্ব ডাটাবেস, একে অপরের সাথে সিঙ্ক হয়। একটা বিশেষ হাতে বোনা জামদানি শাড়ি স্টকে আছে মাত্র ১টা।">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>
+  // থিম আর লেখার আকার আগেই সেট করি যেন পেজ লোডে ঝাঁকুনি না হয়
+  (function () {
+    var d = document.documentElement;
+    var t = localStorage.getItem("theme") ||
+      (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    d.setAttribute("data-theme", t);
+    d.setAttribute("data-fs", localStorage.getItem("fs") || "md");
+  })();
+</script>
+</head>
+<body>
+<div id="progress"></div>
+<!-- সব ডায়াগ্রামের জন্য শেয়ার্ড arrow marker -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+    <marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+</svg>
+<header class="topbar">
+  <button class="icon-btn" id="menuBtn" aria-label="সূচিপত্র খুলুন">☰</button>
+  <a class="brand" href="index.html">System Design <span>গল্পে গল্পে</span></a>
+  <div class="top-actions">
+    <button class="icon-btn" id="fontBtn" aria-label="লেখার আকার বদলান">অ<small>±</small></button>
+    <button class="icon-btn" id="themeBtn" aria-label="থিম বদলান">🌓</button>
+  </div>
+</header>
+<nav class="drawer" id="drawer" aria-label="সূচিপত্র"></nav>
+<div class="scrim" id="scrim"></div>
+<main class="page">
+    <section class="chapter" id="cap">
+      <div class="ch-num">অধ্যায় ১৯</div>
+      <h2>CAP Theorem ও Consistency: শেষ জামদানিটা কার?</h2>
+
+      <div class="story">
+        <p>হাটবাজারের দুইটা গুদাম, ঢাকা আর চট্টগ্রাম। প্রতিটার নিজস্ব ডাটাবেস, একে অপরের সাথে সিঙ্ক হয়। একটা বিশেষ হাতে বোনা জামদানি শাড়ি স্টকে আছে <strong>মাত্র ১টা</strong>।</p>
+        <p>হঠাৎ দুই শহরের মধ্যের নেটওয়ার্ক লিংক কেটে গেলো। ঠিক তখনই ঢাকায় একজন আর চট্টগ্রামে একজন, দুজনেই শাড়িটা অর্ডার করলেন। প্রতিটা গুদাম জানে না অন্যটায় কী হচ্ছে। এখন কী করবেন?</p>
+        <ul>
+          <li><strong>বিকল্প A:</strong> "নিশ্চিত না হয়ে বিক্রি করবো না।" দুজনকেই বলুন "এখন অর্ডার নেওয়া যাচ্ছে না।" ডাটা সঠিক, কিন্তু সেবা বন্ধ।</li>
+          <li><strong>বিকল্প B:</strong> দুজনের অর্ডারই নিন। সেবা চালু, কিন্তু নেটওয়ার্ক ফিরলে দেখবেন একটা শাড়ি দুইবার বিক্রি হয়েছে। একজনকে দুঃখপ্রকাশ + কুপন দিতে হবে।</li>
+        </ul>
+      </div>
+
+      <p>এটাই <strong>CAP Theorem</strong>-এর আসল কথা। Distributed সিস্টেমে তিনটা জিনিস:</p>
+      <ul>
+        <li><strong>C — Consistency</strong>: সবাই সবসময় একই, সর্বশেষ ডাটা দেখে।</li>
+        <li><strong>A — Availability</strong>: প্রতিটা রিকোয়েস্ট উত্তর পায় (হয়তো পুরনো ডাটা দিয়ে)।</li>
+        <li><strong>P — Partition Tolerance</strong>: নেটওয়ার্ক ভাগ হয়ে গেলেও সিস্টেম চলে।</li>
+      </ul>
+      <div class="callout tip">
+        <span class="ttl">🧠 "তিনটার মধ্যে দুইটা বাছুন" কথাটা বিভ্রান্তিকর</span>
+        <p>নেটওয়ার্ক কাটা পড়বেই (P আপনার পছন্দের বিষয় না, বাস্তবতা)। তাই আসল প্রশ্ন: <strong>নেটওয়ার্ক যখন ভাগ হবে, তখন আপনি C চান নাকি A?</strong> অর্থাৎ ভুল উত্তর দেওয়ার চেয়ে চুপ থাকা ভালো (CP), নাকি চুপ থাকার চেয়ে সম্ভাব্য পুরনো উত্তর দেওয়া ভালো (AP)?</p>
+        <p>আর <strong>PACELC</strong> বলে: নেটওয়ার্ক ঠিক থাকলেও (Else) একটা লেনদেন আছে, <strong>Latency বনাম Consistency</strong>। সব replica-র সম্মতি নিলে সঠিক, কিন্তু ধীর।</p>
+      </div>
+
+      <div class="table-wrap"><table>
+        <tr><th>ফিচার</th><th>পছন্দ</th><th>কেন</th></tr>
+        <tr><td>ব্যাংক ব্যালেন্স, পেমেন্ট</td><td><strong>CP</strong> (Consistency)</td><td>ভুল ব্যালেন্সে টাকা তোলা যাবে না। কিছুক্ষণ সার্ভিস বন্ধ থাকলেও সেটা ভালো।</td></tr>
+        <tr><td>সীমিত স্টক (শেষ জামদানি), সিট বুকিং</td><td><strong>CP</strong> সাধারণত</td><td>Overselling-এর খরচ বেশি</td></tr>
+        <tr><td>শপিং কার্ট</td><td><strong>AP</strong></td><td>কার্টে যোগ করতে না পারলে বিক্রি হারাবেন। দুই কার্ট পরে মিলিয়ে নেওয়া যায় (Amazon Dynamo-র বিখ্যাত উদাহরণ)।</td></tr>
+        <tr><td>লাইক/ভিউ কাউন্ট, রিভিউ</td><td><strong>AP</strong></td><td>১০২ না দেখিয়ে ১০০ দেখালে কারো ক্ষতি নেই</td></tr>
+        <tr><td>প্রোডাক্ট সার্চ, রেকমেন্ডেশন</td><td><strong>AP</strong></td><td>কয়েক সেকেন্ড পুরনো হলেও চলে</td></tr>
+      </table></div>
+
+      <div class="callout solution">
+        <span class="ttl">✅ হাটবাজারের সিদ্ধান্ত</span>
+        <p>সাধারণ প্রোডাক্টে (চাল, ডাল যার স্টক হাজার হাজার) AP। দুই গুদাম স্বাধীনভাবে বিক্রি করে, পরে মিলায়। কিন্তু "শেষ ৫টা" বা সীমিত সংস্করণের প্রোডাক্টে CP। স্টক এক জায়গা থেকে (একটা Primary) নিয়ন্ত্রিত, নেটওয়ার্ক কাটা থাকলে "সাময়িকভাবে অনুপলব্ধ"। <strong>একই সিস্টেমে ফিচার অনুযায়ী আলাদা সিদ্ধান্ত</strong>। এটাই পরিণত System Design।</p>
+      </div>
+    </section>
+    <nav class="pager" id="pager" aria-label="আগের ও পরের অধ্যায়"></nav>
+</main>
+<footer class="page-footer">
+  <p>বিনামূল্যে শেখার জন্য। ভুল পেলে বা নতুন কেস যোগ করতে চাইলে <a href="https://github.com/mohammadyaksafu/system-design-bangla" target="_blank" rel="noopener">GitHub</a>-এ Issue/PR দিন। 🇧🇩</p>
+  <p>"সমস্যা আগে, টুল পরে।"</p>
+</footer>
+<nav class="bottombar" id="bottombar" aria-label="অধ্যায় নেভিগেশন"></nav>
+<script src="script.js"></script>
+</body>
+</html>

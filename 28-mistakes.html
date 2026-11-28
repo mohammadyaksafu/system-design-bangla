@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b7a5c">
+<title>সাধারণ ভুলগুলো (এবং কীভাবে এড়াবেন) | System Design গল্পে গল্পে</title>
+<meta name="description" content="আজ হাটবাজার দেশের বড় অনলাইন বাজারগুলোর একটা। এক তরুণ ইঞ্জিনিয়ার রহিমকে জিজ্ঞেস করলো, 'ভাই, শুরু থেকেই যদি Kafka আর Microservice দিয়ে বানাতেন, তাহলে তো এ">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>
+  // থিম আর লেখার আকার আগেই সেট করি যেন পেজ লোডে ঝাঁকুনি না হয়
+  (function () {
+    var d = document.documentElement;
+    var t = localStorage.getItem("theme") ||
+      (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    d.setAttribute("data-theme", t);
+    d.setAttribute("data-fs", localStorage.getItem("fs") || "md");
+  })();
+</script>
+</head>
+<body>
+<div id="progress"></div>
+<!-- সব ডায়াগ্রামের জন্য শেয়ার্ড arrow marker -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+    <marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+</svg>
+<header class="topbar">
+  <button class="icon-btn" id="menuBtn" aria-label="সূচিপত্র খুলুন">☰</button>
+  <a class="brand" href="index.html">System Design <span>গল্পে গল্পে</span></a>
+  <div class="top-actions">
+    <button class="icon-btn" id="fontBtn" aria-label="লেখার আকার বদলান">অ<small>±</small></button>
+    <button class="icon-btn" id="themeBtn" aria-label="থিম বদলান">🌓</button>
+  </div>
+</header>
+<nav class="drawer" id="drawer" aria-label="সূচিপত্র"></nav>
+<div class="scrim" id="scrim"></div>
+<main class="page">
+    <section class="chapter" id="mistakes">
+      <div class="ch-num">অধ্যায় ২৮</div>
+      <h2>সাধারণ ভুলগুলো (এবং কীভাবে এড়াবেন)</h2>
+      <div class="table-wrap"><table>
+        <tr><th>ভুল</th><th>কেন সমস্যা</th><th>কী করবেন</th></tr>
+        <tr><td><strong>Résumé-Driven Development</strong> — CV-তে লেখার জন্য Kafka/K8s বসানো</td><td>খরচ আর জটিলতা বাড়ে, ব্যবসার লাভ নেই</td><td>প্রতিটা টুলের জন্য লিখে রাখুন: "কোন সমস্যা সমাধান করছে?"</td></tr>
+        <tr><td>Microservice-গুলো একই ডাটাবেস শেয়ার করে</td><td>এক টিমের schema পরিবর্তনে অন্য টিম ভাঙে</td><td>Database per Service; ডাটা লাগলে API বা event</td></tr>
+        <tr><td>Consumer/Worker idempotent না</td><td>দুইবার টাকা কাটা, দুইটা ইমেইল, ভুল স্টক</td><td>eventId / idempotency key দিয়ে duplicate বাদ দিন</td></tr>
+        <tr><td>Retry আছে কিন্তু DLQ নেই</td><td>খারাপ মেসেজ চিরকাল retry হয়, বা হারিয়ে যায়</td><td>সর্বোচ্চ চেষ্টার সংখ্যা + DLQ + alert</td></tr>
+        <tr><td>Dual write দিয়ে দুই DB সিঙ্ক</td><td>নীরবে ডাটা অমিল</td><td>Outbox / CDC</td></tr>
+        <tr><td>Container-এর ভেতরে ডাটা রাখা</td><td>Container রিস্টার্টে ডাটা উধাও</td><td>Volume বা managed DB</td></tr>
+        <tr><td>Monitoring ছাড়া Microservice</td><td>কোথায় সমস্যা কেউ জানে না</td><td>শুরু থেকে centralized logging, metrics, tracing (OpenTelemetry)</td></tr>
+        <tr><td>সব কিছু async করা</td><td>ইউজার বোঝে না কাজ হলো কিনা; ডিবাগ কঠিন</td><td>যেখানে ইউজার এখনই উত্তর চায় সেখানে sync রাখুন</td></tr>
+        <tr><td>সার্ভারের মেমোরিতে session/কার্ট রেখে horizontal scale</td><td>ইউজার বারবার লগআউট, কার্ট খালি</td><td>Session Redis-এ বা JWT-তে; সার্ভার stateless</td></tr>
+        <tr><td>নেটওয়ার্ক call-এ timeout নেই</td><td>একটা ধীর সার্ভিস পুরো সিস্টেমকে আটকে দেয় (cascading failure)</td><td>প্রতিটা call-এ timeout + circuit breaker</td></tr>
+        <tr><td>সবাই একসাথে retry করে</td><td>সার্ভিস একটু সুস্থ হতেই আবার চাপে পড়ে যায়</td><td>Exponential backoff + jitter</td></tr>
+        <tr><td>Cache invalidation-এর পরিকল্পনা নেই</td><td>পুরনো দাম দেখায়, বা একসাথে expire হয়ে stampede</td><td>লেখার সময় cache মুছুন; TTL jitter; lock</td></tr>
+        <tr><td>সময়ের আগে Sharding</td><td>প্রতিটা query আর migration জটিল হয়ে যায়</td><td>আগে index, cache, replica; অথবা managed distributed DB</td></tr>
+        <tr><td>প্রোডাকশন Redis-এ <code class="inline">KEYS *</code></td><td>Redis এক thread-এ চলে, পুরো সিস্টেম কয়েক সেকেন্ড থেমে যায়</td><td><code class="inline">SCAN</code> ব্যবহার করুন</td></tr>
+        <tr><td>RabbitMQ-তে auto-ack</td><td>Worker মাঝপথে মরলে মেসেজ চিরতরে হারায়</td><td>কাজ শেষে manual ack, prefetch সীমা</td></tr>
+        <tr><td>Node.js-এর main thread-এ ভারী হিসাব</td><td>সব ইউজারের রিকোয়েস্ট আটকে যায়</td><td>Worker thread বা queue-তে পাঠান</td></tr>
+        <tr><td>"পড়ো, তারপর লেখো" আলাদা query-তে</td><td>Race condition: স্টক মাইনাসে</td><td>Atomic query বা constraint</td></tr>
+        <tr><td>Notebook-এর accuracy দেখেই মডেল প্রোডাকশনে</td><td>Training-serving skew, ব্যবসার মেট্রিক খারাপ হতে পারে</td><td>Feature store, shadow, A/B test</td></tr>
+        <tr><td>Fraud-এর মতো ভারসাম্যহীন ডাটায় accuracy মাপা</td><td>"সব ঠিক" বলা অকেজো মডেলও ৯৯.৯% পায়</td><td>Precision, recall, ব্যবসার খরচ</td></tr>
+        <tr><td>LLM-কে নিজে রিফান্ড/কুপন দেওয়ার ক্ষমতা</td><td>Prompt injection দিয়ে অপব্যবহার</td><td>ক্ষমতাশালী কাজ নিয়মে বাঁধা API বা মানুষের অনুমোদনে</td></tr>
+        <tr><td>Image-এ পাসওয়ার্ড/secret রাখা</td><td>Image যে পাবে সে-ই secret পাবে</td><td>Environment variable / secret manager</td></tr>
+      </table></div>
+
+      <div class="story">
+        <p>আজ হাটবাজার দেশের বড় অনলাইন বাজারগুলোর একটা। এক তরুণ ইঞ্জিনিয়ার রহিমকে জিজ্ঞেস করলো, "ভাই, শুরু থেকেই যদি Kafka আর Microservice দিয়ে বানাতেন, তাহলে তো এত ঝামেলা হতো না?"</p>
+        <p>রহিম হেসে বললো, "শুরুতে ওসব বানাতে গেলে আমরা ৬ মাস শুধু ইনফ্রাস্ট্রাকচার বানাতাম, আর মামার দোকান ততদিনে বন্ধ হয়ে যেতো। প্রতিটা টুল এসেছে যখন একটা নির্দিষ্ট ব্যথা এসেছে। <strong>সমস্যা আগে, টুল পরে।</strong> এটাই আসল System Design।"</p>
+      </div>
+    </section>
+    <nav class="pager" id="pager" aria-label="আগের ও পরের অধ্যায়"></nav>
+</main>
+<footer class="page-footer">
+  <p>বিনামূল্যে শেখার জন্য। ভুল পেলে বা নতুন কেস যোগ করতে চাইলে <a href="https://github.com/mohammadyaksafu/system-design-bangla" target="_blank" rel="noopener">GitHub</a>-এ Issue/PR দিন। 🇧🇩</p>
+  <p>"সমস্যা আগে, টুল পরে।"</p>
+</footer>
+<nav class="bottombar" id="bottombar" aria-label="অধ্যায় নেভিগেশন"></nav>
+<script src="script.js"></script>
+</body>
+</html>

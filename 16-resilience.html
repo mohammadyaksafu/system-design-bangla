@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b7a5c">
+<title>Rate Limiting ও Circuit Breaker: বাসার ফিউজ | System Design গল্পে গল্পে</title>
+<meta name="description" content="ঘটনা ১: এক প্রতিযোগী কোম্পানির bot সেকেন্ডে ১০,০০০ রিকোয়েস্ট পাঠিয়ে হাটবাজারের সব দাম কপি করছে। আসল কাস্টমাররা সাইট খুলতে পারছে না।">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>
+  // থিম আর লেখার আকার আগেই সেট করি যেন পেজ লোডে ঝাঁকুনি না হয়
+  (function () {
+    var d = document.documentElement;
+    var t = localStorage.getItem("theme") ||
+      (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    d.setAttribute("data-theme", t);
+    d.setAttribute("data-fs", localStorage.getItem("fs") || "md");
+  })();
+</script>
+</head>
+<body>
+<div id="progress"></div>
+<!-- সব ডায়াগ্রামের জন্য শেয়ার্ড arrow marker -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+    <marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+</svg>
+<header class="topbar">
+  <button class="icon-btn" id="menuBtn" aria-label="সূচিপত্র খুলুন">☰</button>
+  <a class="brand" href="index.html">System Design <span>গল্পে গল্পে</span></a>
+  <div class="top-actions">
+    <button class="icon-btn" id="fontBtn" aria-label="লেখার আকার বদলান">অ<small>±</small></button>
+    <button class="icon-btn" id="themeBtn" aria-label="থিম বদলান">🌓</button>
+  </div>
+</header>
+<nav class="drawer" id="drawer" aria-label="সূচিপত্র"></nav>
+<div class="scrim" id="scrim"></div>
+<main class="page">
+    <section class="chapter" id="resilience">
+      <div class="ch-num">অধ্যায় ১৬</div>
+      <h2>Rate Limiting ও Circuit Breaker: বাসার ফিউজ</h2>
+
+      <div class="story">
+        <p><strong>ঘটনা ১:</strong> এক প্রতিযোগী কোম্পানির bot সেকেন্ডে ১০,০০০ রিকোয়েস্ট পাঠিয়ে হাটবাজারের সব দাম কপি করছে। আসল কাস্টমাররা সাইট খুলতে পারছে না।</p>
+        <p><strong>ঘটনা ২ (আরো ভয়ংকর):</strong> বাইরের পেমেন্ট গেটওয়ে ধীর হয়ে গেলো, প্রতিটা উত্তরে ৩০ সেকেন্ড। Order সার্ভিস প্রতিটা রিকোয়েস্টে ধৈর্য ধরে অপেক্ষা করছে। ২ মিনিটের মধ্যে Order সার্ভিসের সব connection আটকে গেলো, তাই যাদের পেমেন্ট লাগে না (অর্ডার ট্র্যাকিং) তারাও আর কিছু পাচ্ছে না। তারপর Gateway-ও আটকে গেলো। একটা বাইরের সার্ভিসের ধীরগতিতে পুরো হাটবাজার বসে গেলো। একে বলে <strong>Cascading Failure</strong>।</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">🔌 উপমা: টোল প্লাজা আর বাসার সার্কিট ব্রেকার</span>
+        <p><strong>Rate Limiter</strong> = সেতুর টোল প্লাজা। প্রতি মিনিটে নির্দিষ্ট সংখ্যক গাড়ি ঢুকতে দেয়, যাতে সেতুতে জ্যাম না হয়।</p>
+        <p><strong>Circuit Breaker</strong> = বাসার মেইন সুইচের পাশের সার্কিট ব্রেকার (ফিউজ)। কোনো লাইনে শর্ট সার্কিট হলে সাথে সাথে সেই লাইন কেটে দেয়, যাতে পুরো বাসায় আগুন না লাগে। একটু পরে আবার চালু করে দেখেন, ঠিক হয়েছে কিনা।</p>
+      </div>
+
+      <h3>Rate Limiting: Token Bucket পদ্ধতি</h3>
+      <p>প্রতিটা ইউজারের একটা বালতি আছে, তাতে সর্বোচ্চ ১০০টা টোকেন। প্রতিটা রিকোয়েস্টে একটা টোকেন খরচ হয়। প্রতি সেকেন্ডে ১০টা করে নতুন টোকেন যোগ হয়। বালতি খালি হলে রিকোয়েস্ট বাতিল: <code class="inline">429 Too Many Requests</code>। এতে মাঝে মাঝে ছোট burst চলতে পারে, কিন্তু দীর্ঘ সময় ধরে অতিরিক্ত চাপ চলে না।</p>
+      <div class="code"><div class="code-head"><span>rate-limit.js (সহজ fixed-window, Redis দিয়ে)</span><button class="copy">কপি</button></div><pre><span class="c-k">async function</span> <span class="c-f">rateLimit</span>(req, res, next) {
+  <span class="c-k">const</span> minute = Math.floor(Date.now() / 60000);
+  <span class="c-k">const</span> key = <span class="c-s">`rl:${req.ip}:${minute}`</span>;
+
+  <span class="c-k">const</span> count = <span class="c-k">await</span> redis.incr(key);   <span class="c-c">// atomic, সব সার্ভারে একই কাউন্টার</span>
+  <span class="c-k">if</span> (count === 1) <span class="c-k">await</span> redis.expire(key, 60);
+
+  <span class="c-k">if</span> (count &gt; 100) {
+    res.set(<span class="c-s">"Retry-After"</span>, <span class="c-s">"60"</span>);
+    <span class="c-k">return</span> res.status(429).json({ error: <span class="c-s">"একটু ধীরে! এক মিনিট পরে চেষ্টা করুন"</span> });
+  }
+  next();
+}</pre></div>
+      <p>কাউন্টার Redis-এ রাখা জরুরি। প্রতিটা সার্ভারের মেমোরিতে রাখলে ৩টা সার্ভারে ইউজার আসলে ৩ গুণ সুযোগ পাবে (Load Balancer অধ্যায়ের stateless নিয়ম মনে আছে?)।</p>
+
+      <h3>Circuit Breaker-এর তিন অবস্থা</h3>
+      <figure class="diagram">
+        <svg viewBox="0 0 760 200" role="img" aria-label="Circuit breaker states">
+          <rect class="box-accent" x="30" y="70" width="170" height="64" rx="32"/>
+          <text x="115" y="98" text-anchor="middle" class="label">🟢 CLOSED</text>
+          <text x="115" y="118" text-anchor="middle" class="tiny">স্বাভাবিক, call যাচ্ছে</text>
+          <rect class="box-red" x="295" y="70" width="170" height="64" rx="32"/>
+          <text x="380" y="98" text-anchor="middle" class="label">🔴 OPEN</text>
+          <text x="380" y="118" text-anchor="middle" class="tiny">call না করেই fail/fallback</text>
+          <rect class="box-amber" x="560" y="70" width="170" height="64" rx="32"/>
+          <text x="645" y="98" text-anchor="middle" class="label">🟡 HALF-OPEN</text>
+          <text x="645" y="118" text-anchor="middle" class="tiny">অল্প কয়েকটা call দিয়ে পরীক্ষা</text>
+          <path class="arrow" d="M200,88 L292,88" marker-end="url(#arr)"/>
+          <text x="246" y="80" text-anchor="middle" class="tiny">৫০% fail</text>
+          <path class="arrow" d="M465,88 L557,88" marker-end="url(#arr)"/>
+          <text x="511" y="80" text-anchor="middle" class="tiny">৩০s পর</text>
+          <path class="arrow" d="M645,134 C645,185 115,185 115,137" marker-end="url(#arr)"/>
+          <text x="380" y="192" text-anchor="middle" class="tiny">পরীক্ষা সফল → আবার CLOSED</text>
+          <path class="arrow" d="M600,70 C560,25 420,25 395,67" marker-end="url(#arr)"/>
+          <text x="500" y="30" text-anchor="middle" class="tiny">পরীক্ষা fail → আবার OPEN</text>
+        </svg>
+        <figcaption>চিত্র ১০: Circuit Breaker: সমস্যাগ্রস্ত সার্ভিসকে বিশ্রাম দেয়, আর নিজের সিস্টেমকে বাঁচায়।</figcaption>
+      </figure>
+
+      <div class="callout tip">
+        <span class="ttl">🛡 টিকে থাকার পাঁচটা অস্ত্র (একসাথে ব্যবহার করুন)</span>
+        <ol>
+          <li><strong>Timeout</strong>: প্রতিটা নেটওয়ার্ক call-এ। "চিরকাল অপেক্ষা" কখনো default রাখবেন না। পেমেন্ট গেটওয়ে ৩ সেকেন্ডে উত্তর না দিলে ছেড়ে দিন।</li>
+          <li><strong>Retry with exponential backoff + jitter</strong>: ১s, ২s, ৪s, সাথে একটু random। সবাই একই মুহূর্তে retry করলে নতুন stampede হবে।</li>
+          <li><strong>Circuit Breaker</strong>: বারবার fail হলে কিছুক্ষণ call বন্ধ।</li>
+          <li><strong>Fallback</strong>: বিকল্প উত্তর। রেকমেন্ডেশন সার্ভিস ডাউন? "জনপ্রিয় প্রোডাক্ট" দেখান। পেমেন্ট গেটওয়ে ডাউন? "ক্যাশ অন ডেলিভারি" অপশন রাখুন।</li>
+          <li><strong>Bulkhead</strong>: জাহাজের আলাদা আলাদা কক্ষের মতো। পেমেন্ট call-এর জন্য আলাদা connection pool, যাতে সেটা ভরে গেলেও অর্ডার ট্র্যাকিং চলে।</li>
+        </ol>
+      </div>
+    </section>
+    <nav class="pager" id="pager" aria-label="আগের ও পরের অধ্যায়"></nav>
+</main>
+<footer class="page-footer">
+  <p>বিনামূল্যে শেখার জন্য। ভুল পেলে বা নতুন কেস যোগ করতে চাইলে <a href="https://github.com/mohammadyaksafu/system-design-bangla" target="_blank" rel="noopener">GitHub</a>-এ Issue/PR দিন। 🇧🇩</p>
+  <p>"সমস্যা আগে, টুল পরে।"</p>
+</footer>
+<nav class="bottombar" id="bottombar" aria-label="অধ্যায় নেভিগেশন"></nav>
+<script src="script.js"></script>
+</body>
+</html>
