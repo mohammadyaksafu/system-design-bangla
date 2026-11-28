@@ -1,0 +1,962 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>System Design গল্পে গল্পে — Docker, Kafka, Worker, Multiple Database, Microservice</title>
+<meta name="description" content="বাংলায় গল্পের মাধ্যমে case-based system design শেখা: কখন Docker, Kafka, Worker, Multiple Database আর Microservice ব্যবহার করবেন — আর কখন করবেন না।">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>
+  // থিম আগেই সেট করি যেন পেজ লোডে ফ্ল্যাশ না হয়
+  (function () {
+    var t = localStorage.getItem("theme") ||
+      (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    document.documentElement.setAttribute("data-theme", t);
+  })();
+</script>
+</head>
+<body>
+<div id="progress"></div>
+
+<!-- সব ডায়াগ্রামের জন্য শেয়ার্ড arrow marker -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+    <marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+</svg>
+
+<header class="topbar">
+  <div class="top-actions">
+    <button class="btn toc-btn" id="tocBtn" aria-label="সূচিপত্র">☰ সূচি</button>
+    <a class="brand" href="#top">System Design <span>গল্পে গল্পে</span></a>
+  </div>
+  <div class="top-actions">
+    <button class="btn" id="themeBtn" aria-label="থিম পরিবর্তন">🌓 থিম</button>
+  </div>
+</header>
+
+<div class="layout" id="top">
+  <nav class="toc" id="toc">
+    <h4>সূচিপত্র</h4>
+    <ol>
+      <li><a href="#intro">০. কেন Case-based চিন্তা?</a></li>
+      <li><a href="#monolith">১. শুরু: একটা সার্ভার, একটা স্বপ্ন</a></li>
+      <li><a href="#docker">২. Docker: "আমার মেশিনে তো চলে!"</a></li>
+      <li><a href="#worker">৩. Worker: রান্নাঘরের বাবুর্চি</a></li>
+      <li><a href="#microservice">৪. Microservice: ঈদের সেলে ধস</a></li>
+      <li><a href="#database">৫. Multiple Database: সবার আলমারি এক না</a></li>
+      <li><a href="#kafka">৬. Kafka: শহরের ডাকঘর</a></li>
+      <li><a href="#together">৭. সব মিলিয়ে: একটা অর্ডারের যাত্রা</a></li>
+      <li><a href="#decision">৮. কখন কী — Decision Guide</a></li>
+      <li><a href="#cases">৯. Case Study প্রশ্ন ও উত্তর</a></li>
+      <li><a href="#mistakes">১০. সাধারণ ভুলগুলো</a></li>
+      <li><a href="#glossary">১১. শব্দকোষ</a></li>
+    </ol>
+  </nav>
+
+  <main>
+    <!-- ================= HERO ================= -->
+    <div class="hero">
+      <div class="kicker">বাংলায় System Design · Case-based Learning</div>
+      <h1>একটা দোকান থেকে লাখো অর্ডার: গল্পে গল্পে System Design</h1>
+      <p class="lead">Docker, Kafka, Worker, Multiple Database আর Microservice — এগুলো কী, সেটা মুখস্থ করা সহজ। কঠিন হলো বোঝা <strong>কখন</strong> লাগবে, আর <strong>কখন লাগবে না</strong>। চলুন রহিমের অনলাইন দোকান "হাটবাজার"-এর গল্পের সাথে সাথে শিখি।</p>
+      <div class="chips">
+        <span class="chip">Docker</span><span class="chip">Worker / Queue</span><span class="chip">Microservice</span>
+        <span class="chip">Multiple Database</span><span class="chip">Kafka</span><span class="chip">Case Study</span>
+      </div>
+    </div>
+
+    <!-- ================= 0. INTRO ================= -->
+    <section class="chapter" id="intro">
+      <div class="ch-num">অধ্যায় ০</div>
+      <h2>কেন Case-based চিন্তা এত গুরুত্বপূর্ণ?</h2>
+      <p>ধরুন আপনার জ্বর হয়েছে। ডাক্তার যদি জ্বর শুনেই আপনাকে ICU-তে ভর্তি করে দেন, আপনি অবাক হবেন। আবার যদি ডেঙ্গুর রোগীকে শুধু প্যারাসিটামল দিয়ে বাড়ি পাঠান, সেটা বিপদ। ভালো ডাক্তার <strong>রোগের অবস্থা (case)</strong> দেখে ওষুধ ঠিক করেন।</p>
+      <p>System Design-ও ঠিক তাই। Kafka, Microservice, Docker — এগুলো ওষুধ। প্রতিটা ওষুধের একটা কাজ আছে, আর প্রতিটার <strong>পার্শ্বপ্রতিক্রিয়া (complexity, খরচ, রক্ষণাবেক্ষণ)</strong> আছে। ভুল জায়গায় দিলে উপকারের চেয়ে ক্ষতি বেশি।</p>
+
+      <div class="callout tip">
+        <span class="ttl">💡 এই রিসোর্সের মূল মন্ত্র</span>
+        <p>প্রতিটা টুল শেখার সময় চারটা প্রশ্ন করুন:</p>
+        <ol>
+          <li><strong>সমস্যাটা কী?</strong> — কোন ব্যথা থেকে এই টুলের জন্ম?</li>
+          <li><strong>টুলটা কীভাবে সমাধান করে?</strong> — ভেতরের মূল আইডিয়া।</li>
+          <li><strong>কখন ব্যবহার করবো?</strong> — কোন লক্ষণ দেখলে।</li>
+          <li><strong>কখন করবো না?</strong> — এটাই সবচেয়ে বেশি মানুষ ভুলে যায়।</li>
+        </ol>
+      </div>
+      <p>আমরা গল্পটা সাজিয়েছি সেই ক্রমে, যে ক্রমে একটা বাস্তব স্টার্টআপ সাধারণত এই সমস্যাগুলোর মুখোমুখি হয়। প্রথমে সাধারণ, তারপর ধীরে ধীরে জটিল। লক্ষ্য করবেন — প্রতিটা টুল আসে <em>শুধুমাত্র যখন একটা নির্দিষ্ট সমস্যা দেখা দেয়</em>।</p>
+    </section>
+
+    <!-- ================= 1. MONOLITH ================= -->
+    <section class="chapter" id="monolith">
+      <div class="ch-num">অধ্যায় ১</div>
+      <h2>শুরু: একটা সার্ভার, একটা স্বপ্ন</h2>
+
+      <div class="story">
+        <p>রহিম ঢাকার এক তরুণ প্রোগ্রামার। তার মামার মিরপুরে একটা মুদি দোকান আছে। একদিন মামা বললেন, "বাবা, করোনার পর লোকে দোকানে কম আসে। একটা অনলাইন দোকান বানিয়ে দিতে পারবি?"</p>
+        <p>রহিম এক সপ্তাহে Node.js আর PostgreSQL দিয়ে বানিয়ে ফেললো <strong>"হাটবাজার"</strong>। একটাই কোডবেস, একটাই সার্ভার, একটাই ডাটাবেস। প্রোডাক্ট দেখানো, কার্টে নেওয়া, অর্ডার, পেমেন্ট, ইমেইল — সব এক জায়গায়।</p>
+        <p>দিনে ৫০টা অর্ডার। সব ঠিকঠাক চলছে। মামা খুশি।</p>
+      </div>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 760 230" role="img" aria-label="Monolith architecture">
+          <rect class="box-blue" x="20" y="85" width="120" height="56" rx="10"/>
+          <text x="80" y="118" text-anchor="middle" class="label">👤 কাস্টমার</text>
+          <line class="arrow" x1="140" y1="113" x2="228" y2="113" marker-end="url(#arr)"/>
+          <rect class="box-accent" x="232" y="20" width="300" height="186" rx="12"/>
+          <text x="382" y="46" text-anchor="middle" class="label">হাটবাজার অ্যাপ (Monolith)</text>
+          <rect class="box" x="252" y="62" width="125" height="38" rx="7"/><text x="314" y="86" text-anchor="middle">Product</text>
+          <rect class="box" x="388" y="62" width="125" height="38" rx="7"/><text x="450" y="86" text-anchor="middle">Order</text>
+          <rect class="box" x="252" y="110" width="125" height="38" rx="7"/><text x="314" y="134" text-anchor="middle">Payment</text>
+          <rect class="box" x="388" y="110" width="125" height="38" rx="7"/><text x="450" y="134" text-anchor="middle">Inventory</text>
+          <rect class="box" x="252" y="158" width="261" height="34" rx="7"/><text x="382" y="180" text-anchor="middle">Email / Invoice</text>
+          <line class="arrow" x1="532" y1="113" x2="610" y2="113" marker-end="url(#arr)"/>
+          <rect class="box-amber" x="614" y="80" width="126" height="66" rx="10"/>
+          <text x="677" y="110" text-anchor="middle" class="label">PostgreSQL</text>
+          <text x="677" y="130" text-anchor="middle" class="small">একটাই ডাটাবেস</text>
+        </svg>
+        <figcaption>চিত্র ১: Monolith — সব ফিচার এক অ্যাপে, এক ডাটাবেসে।</figcaption>
+      </figure>
+
+      <div class="callout solution">
+        <span class="ttl">✅ গুরুত্বপূর্ণ শিক্ষা: Monolith খারাপ না!</span>
+        <p>অনেকে ভাবে Monolith মানেই পুরনো বা ভুল। একদম না। ছোট টিম আর নতুন প্রোডাক্টের জন্য Monolith-ই <strong>সবচেয়ে ভালো</strong> সিদ্ধান্ত — দ্রুত বানানো যায়, ডিবাগ সহজ, ডিপ্লয় এক কমান্ডে, খরচ কম। Shopify, Stack Overflow-এর মতো বড় কোম্পানিও বহু বছর (অনেকাংশে এখনো) Monolith-এ চলে।</p>
+      </div>
+      <p>রহিমের এখন কোনো Kafka, Microservice বা Worker লাগবে না। লাগলে সেটা হতো দুই কামরার বাসার জন্য লিফট বসানোর মতো। কিন্তু গল্প তো এখানেই শেষ না...</p>
+    </section>
+
+    <!-- ================= 2. DOCKER ================= -->
+    <section class="chapter" id="docker">
+      <div class="ch-num">অধ্যায় ২</div>
+      <h2>Docker: "আমার মেশিনে তো চলে!"</h2>
+
+      <div class="story">
+        <p>ব্যবসা বাড়ছে। রহিম তার বন্ধু <strong>করিম</strong> আর <strong>সুমি</strong>-কে টিমে নিলো। প্রথম দিনেই ঝামেলা।</p>
+        <div class="dialog">
+          <p><b>সুমি:</b> রহিম ভাই, প্রজেক্ট চালাতে পারছি না। বলছে <code class="inline">bcrypt</code> build হচ্ছে না।</p>
+          <p><b>রহিম:</b> কী বলো! আমার মেশিনে তো চলে!</p>
+          <p><b>করিম:</b> আমার ল্যাপটপে Node 20, তোমার 16। আর আমার PostgreSQL 15, সার্ভারে 12...</p>
+        </div>
+        <p>পুরো দিন গেলো শুধু সেটআপ করতে। তারপর যখন সার্ভারে ডিপ্লয় করলো, সেখানে আবার নতুন error — সার্ভারে একটা লাইব্রেরি নেই। রাত ২টায় রহিম SSH করে প্যাকেজ ইন্সটল করছে, আর মামা ফোন করছেন, "সাইট বন্ধ কেন?"</p>
+      </div>
+
+      <div class="callout problem">
+        <span class="ttl">🔥 সমস্যাটা কী?</span>
+        <p>সফটওয়্যার শুধু আপনার কোড না — এর সাথে লাগে নির্দিষ্ট ভার্সনের রানটাইম (Node/Python/Java), OS লাইব্রেরি, কনফিগ, এনভায়রনমেন্ট ভেরিয়েবল। প্রতিটা মেশিনে এগুলো আলাদা হলে একই কোড আলাদা আচরণ করে। একে বলে <strong>Environment Drift</strong>।</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">🍱 উপমা: টিফিন ক্যারিয়ার আর শিপিং কন্টেইনার</span>
+        <p>মা যখন টিফিন ক্যারিয়ারে ভাত, ডাল, মাছ সব আলাদা খোপে গুছিয়ে দেন, তখন আপনি অফিসে, স্কুলে বা ট্রেনে — যেখানেই খুলুন, খাবার একই রকম পাবেন। চট্টগ্রাম বন্দরের শিপিং কন্টেইনারও তাই — ভেতরে কী আছে জাহাজের জানার দরকার নেই, সব কন্টেইনার একই মাপের, একইভাবে তোলা-নামানো যায়।</p>
+        <p><strong>Docker</strong> আপনার অ্যাপ আর তার সব নির্ভরতা (dependencies) একটা <strong>Container</strong>-এ প্যাক করে দেয়। ল্যাপটপ, টেস্ট সার্ভার, প্রোডাকশন — সব জায়গায় হুবহু একই জিনিস চলে।</p>
+      </div>
+
+      <h3>মূল ধারণা তিনটা</h3>
+      <ul>
+        <li><strong>Dockerfile</strong> — রেসিপি। "Node 20 নাও, কোড কপি করো, প্যাকেজ ইন্সটল করো, এই কমান্ড চালাও।"</li>
+        <li><strong>Image</strong> — রেসিপি থেকে বানানো ফ্রোজেন প্যাকেট। একবার বানালে পরিবর্তন হয় না (immutable)।</li>
+        <li><strong>Container</strong> — সেই প্যাকেট গরম করে চালানো। একই Image থেকে ১০টা Container চালানো যায়।</li>
+      </ul>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 760 200" role="img" aria-label="Dockerfile to image to containers">
+          <rect class="box-amber" x="20" y="70" width="150" height="60" rx="10"/>
+          <text x="95" y="97" text-anchor="middle" class="label">📄 Dockerfile</text>
+          <text x="95" y="117" text-anchor="middle" class="small">রেসিপি</text>
+          <line class="arrow" x1="170" y1="100" x2="258" y2="100" marker-end="url(#arr)"/>
+          <text x="214" y="90" text-anchor="middle" class="tiny">docker build</text>
+          <rect class="box-blue" x="262" y="70" width="150" height="60" rx="10"/>
+          <text x="337" y="97" text-anchor="middle" class="label">📦 Image</text>
+          <text x="337" y="117" text-anchor="middle" class="small">ফ্রোজেন প্যাকেট</text>
+          <line class="arrow" x1="412" y1="100" x2="530" y2="38" marker-end="url(#arr)"/>
+          <line class="arrow" x1="412" y1="100" x2="530" y2="100" marker-end="url(#arr)"/>
+          <line class="arrow" x1="412" y1="100" x2="530" y2="162" marker-end="url(#arr)"/>
+          <text x="470" y="92" text-anchor="middle" class="tiny">docker run</text>
+          <rect class="box-accent" x="534" y="14" width="200" height="46" rx="9"/><text x="634" y="43" text-anchor="middle">🟢 Container — ল্যাপটপ</text>
+          <rect class="box-accent" x="534" y="77" width="200" height="46" rx="9"/><text x="634" y="106" text-anchor="middle">🟢 Container — টেস্ট সার্ভার</text>
+          <rect class="box-accent" x="534" y="140" width="200" height="46" rx="9"/><text x="634" y="169" text-anchor="middle">🟢 Container — প্রোডাকশন</text>
+        </svg>
+        <figcaption>চিত্র ২: এক রেসিপি → এক Image → যেকোনো জায়গায় একই Container।</figcaption>
+      </figure>
+
+      <h3>হাটবাজারের Dockerfile</h3>
+      <div class="code"><div class="code-head"><span>Dockerfile</span><button class="copy">কপি</button></div><pre><span class="c-c"># ১. বেস: নির্দিষ্ট Node ভার্সন — সবার জন্য একই</span>
+FROM node:20-alpine
+
+<span class="c-c"># ২. কাজের ফোল্ডার</span>
+WORKDIR /app
+
+<span class="c-c"># ৩. আগে শুধু package ফাইল কপি — যাতে layer cache কাজে লাগে</span>
+COPY package*.json ./
+RUN npm ci --omit=dev
+
+<span class="c-c"># ৪. তারপর বাকি কোড</span>
+COPY . .
+
+EXPOSE 3000
+CMD ["node", "server.js"]</pre></div>
+
+      <h3>docker-compose: পুরো সংসার এক কমান্ডে</h3>
+      <p>অ্যাপের সাথে ডাটাবেস, Redis সবকিছু লাগে। <code class="inline">docker-compose.yml</code> দিয়ে সুমি এখন নতুন ল্যাপটপে শুধু <code class="inline">docker compose up</code> লিখলেই পুরো সিস্টেম চালু।</p>
+      <div class="code"><div class="code-head"><span>docker-compose.yml</span><button class="copy">কপি</button></div><pre>services:
+  app:
+    build: .
+    ports: ["3000:3000"]
+    environment:
+      DATABASE_URL: postgres://hb:secret@db:5432/hatbazar
+      REDIS_URL: redis://cache:6379
+    depends_on: [db, cache]
+
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: hb
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: hatbazar
+    volumes: ["pgdata:/var/lib/postgresql/data"]  <span class="c-c"># ডাটা হারাবে না</span>
+
+  cache:
+    image: redis:7
+
+volumes:
+  pgdata:</pre></div>
+
+      <div class="split">
+        <div class="yes">
+          <h4>✅ কখন Docker ব্যবহার করবেন</h4>
+          <ul>
+            <li>টিমে একাধিক ডেভেলপার — সবার সেটআপ এক রাখতে</li>
+            <li>Dev, Staging, Production-এ একই আচরণ চাই</li>
+            <li>একাধিক সার্ভিস/ডাটাবেস একসাথে চালাতে হয়</li>
+            <li>CI/CD পাইপলাইন বানাতে</li>
+            <li>Kubernetes বা Cloud-এ স্কেল করার পরিকল্পনা</li>
+          </ul>
+        </div>
+        <div class="no">
+          <h4>❌ কখন হয়তো লাগবে না</h4>
+          <ul>
+            <li>একা একটা ছোট স্ক্রিপ্ট বা শেখার প্রজেক্ট</li>
+            <li>Vercel / Netlify-এর মতো প্ল্যাটফর্ম যা নিজেই বিল্ড সামলায়</li>
+            <li>খুব বেশি পারফরম্যান্স-সংবেদনশীল কাজ যেখানে হার্ডওয়্যারে সরাসরি অ্যাক্সেস লাগে (কিছু GPU/রিয়েল-টাইম কেস)</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout tip">
+        <span class="ttl">🧠 মনে রাখুন</span>
+        <p>Docker <strong>Virtual Machine না</strong>। VM পুরো একটা আলাদা OS চালায় (ভারী, ধীর)। Container হোস্ট মেশিনের OS kernel শেয়ার করে, শুধু অ্যাপ আর তার লাইব্রেরি আলাদা রাখে — তাই সেকেন্ডে চালু হয়, হালকা।</p>
+        <p>আর Container <strong>stateless</strong> ধরে নিন — Container মুছে গেলে ভেতরের ডাটাও যায়। ডাটাবেসের ডাটা সবসময় <strong>volume</strong>-এ রাখুন।</p>
+      </div>
+    </section>
+
+    <!-- ================= 3. WORKER ================= -->
+    <section class="chapter" id="worker">
+      <div class="ch-num">অধ্যায় ৩</div>
+      <h2>Worker: রান্নাঘরের বাবুর্চি</h2>
+
+      <div class="story">
+        <p>হাটবাজার এখন দিনে ২,০০০ অর্ডার পায়। কিন্তু কাস্টমাররা অভিযোগ করছে — "অর্ডার বাটনে চাপ দিলে ৮-১০ সেকেন্ড ঘুরতেই থাকে!"</p>
+        <p>করিম কোড খুলে দেখলো, অর্ডার API-এর ভেতরে এসব হচ্ছে:</p>
+        <ol>
+          <li>অর্ডার ডাটাবেসে সেভ — <em>৫০ ms</em></li>
+          <li>PDF ইনভয়েস তৈরি — <em>২ সেকেন্ড</em></li>
+          <li>ইমেইল পাঠানো — <em>১.৫ সেকেন্ড</em></li>
+          <li>SMS পাঠানো — <em>১ সেকেন্ড</em></li>
+          <li>প্রোডাক্টের ছবি থেকে thumbnail — <em>৩ সেকেন্ড</em></li>
+        </ol>
+        <p>আর একদিন SMS গেটওয়ে ডাউন ছিলো — পুরো অর্ডারই fail! কাস্টমার টাকা দিতে চাইলেও পারলো না, শুধু একটা SMS-এর জন্য।</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">🍛 উপমা: রেস্টুরেন্টের ওয়েটার আর বাবুর্চি</span>
+        <p>পুরান ঢাকার একটা বিরিয়ানির দোকানে ওয়েটার অর্ডার নিয়ে <strong>একটা স্লিপ</strong> রান্নাঘরের তারে ঝুলিয়ে দেয়, তারপর সাথে সাথে পরের কাস্টমারের কাছে যায়। সে নিজে দাঁড়িয়ে বিরিয়ানি রান্না দেখে না। রান্নাঘরে ৩ জন বাবুর্চি একে একে স্লিপ নিয়ে রান্না করে।</p>
+        <ul>
+          <li>ওয়েটার = <strong>API সার্ভার</strong> (দ্রুত সাড়া দেয়)</li>
+          <li>স্লিপের তার = <strong>Queue</strong> (কাজের তালিকা)</li>
+          <li>বাবুর্চি = <strong>Worker</strong> (পেছনে ধীরে-সুস্থে ভারী কাজ করে)</li>
+        </ul>
+        <p>ভিড় বাড়লে? আরেকজন বাবুর্চি আনো। ওয়েটারের কিছু বদলাতে হয় না।</p>
+      </div>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 760 260" role="img" aria-label="API, queue, workers">
+          <rect class="box-blue" x="14" y="100" width="110" height="56" rx="10"/>
+          <text x="69" y="133" text-anchor="middle" class="label">👤 কাস্টমার</text>
+          <line class="arrow" x1="124" y1="120" x2="186" y2="120" marker-end="url(#arr)"/>
+          <line class="arrow-accent" x1="186" y1="140" x2="124" y2="140" marker-end="url(#arrA)"/>
+          <text x="155" y="160" text-anchor="middle" class="tiny">২০০ms-এ উত্তর</text>
+          <rect class="box-accent" x="190" y="96" width="130" height="64" rx="10"/>
+          <text x="255" y="124" text-anchor="middle" class="label">API সার্ভার</text>
+          <text x="255" y="144" text-anchor="middle" class="small">অর্ডার সেভ + job দাও</text>
+          <line class="arrow" x1="320" y1="128" x2="372" y2="128" marker-end="url(#arr)"/>
+          <rect class="box-amber" x="376" y="98" width="150" height="60" rx="10"/>
+          <text x="451" y="124" text-anchor="middle" class="label">📋 Queue</text>
+          <text x="451" y="143" text-anchor="middle" class="small">Redis / RabbitMQ / SQS</text>
+          <line class="arrow" x1="526" y1="128" x2="590" y2="48" marker-end="url(#arr)"/>
+          <line class="arrow" x1="526" y1="128" x2="590" y2="128" marker-end="url(#arr)"/>
+          <line class="arrow" x1="526" y1="128" x2="590" y2="208" marker-end="url(#arr)"/>
+          <rect class="box-purple" x="594" y="22" width="150" height="50" rx="9"/><text x="669" y="45" text-anchor="middle" class="label">Worker ১</text><text x="669" y="63" text-anchor="middle" class="tiny">PDF ইনভয়েস</text>
+          <rect class="box-purple" x="594" y="103" width="150" height="50" rx="9"/><text x="669" y="126" text-anchor="middle" class="label">Worker ২</text><text x="669" y="144" text-anchor="middle" class="tiny">ইমেইল / SMS</text>
+          <rect class="box-purple" x="594" y="184" width="150" height="50" rx="9"/><text x="669" y="207" text-anchor="middle" class="label">Worker ৩</text><text x="669" y="225" text-anchor="middle" class="tiny">ছবি resize</text>
+          <rect class="box-red" x="376" y="200" width="150" height="44" rx="9"/>
+          <text x="451" y="227" text-anchor="middle" class="small">☠ Dead Letter Queue</text>
+          <line class="arrow dash" x1="594" y1="215" x2="528" y2="222" marker-end="url(#arr)"/>
+        </svg>
+        <figcaption>চিত্র ৩: API তাড়াতাড়ি উত্তর দেয়, ভারী কাজ Queue হয়ে Worker-এর কাছে যায়। বারবার fail হওয়া job যায় Dead Letter Queue-তে।</figcaption>
+      </figure>
+
+      <h3>কোডে দেখি (Node.js + BullMQ)</h3>
+      <div class="code"><div class="code-head"><span>api/orders.js — ওয়েটার</span><button class="copy">কপি</button></div><pre><span class="c-k">import</span> { Queue } <span class="c-k">from</span> <span class="c-s">"bullmq"</span>;
+<span class="c-k">const</span> jobs = <span class="c-k">new</span> Queue(<span class="c-s">"order-jobs"</span>, { connection: { host: <span class="c-s">"cache"</span> } });
+
+app.post(<span class="c-s">"/orders"</span>, <span class="c-k">async</span> (req, res) =&gt; {
+  <span class="c-k">const</span> order = <span class="c-k">await</span> db.orders.create(req.body);   <span class="c-c">// শুধু জরুরি কাজটা এখানে</span>
+
+  <span class="c-k">await</span> jobs.add(<span class="c-s">"send-invoice"</span>, { orderId: order.id }, {
+    attempts: 5,                                  <span class="c-c">// fail হলে ৫ বার চেষ্টা</span>
+    backoff: { type: <span class="c-s">"exponential"</span>, delay: 2000 }  <span class="c-c">// ২s, ৪s, ৮s...</span>
+  });
+
+  res.status(201).json({ id: order.id, status: <span class="c-s">"confirmed"</span> }); <span class="c-c">// সাথে সাথে উত্তর</span>
+});</pre></div>
+
+      <div class="code"><div class="code-head"><span>worker/invoice.js — বাবুর্চি</span><button class="copy">কপি</button></div><pre><span class="c-k">import</span> { Worker } <span class="c-k">from</span> <span class="c-s">"bullmq"</span>;
+
+<span class="c-k">new</span> Worker(<span class="c-s">"order-jobs"</span>, <span class="c-k">async</span> (job) =&gt; {
+  <span class="c-k">const</span> order = <span class="c-k">await</span> db.orders.find(job.data.orderId);
+
+  <span class="c-c">// Idempotency: আগে পাঠানো হয়ে থাকলে আবার পাঠাবো না</span>
+  <span class="c-k">if</span> (order.invoiceSentAt) <span class="c-k">return</span>;
+
+  <span class="c-k">const</span> pdf = <span class="c-k">await</span> makeInvoicePdf(order);
+  <span class="c-k">await</span> mailer.send(order.email, <span class="c-s">"আপনার ইনভয়েস"</span>, pdf);
+  <span class="c-k">await</span> db.orders.update(order.id, { invoiceSentAt: <span class="c-k">new</span> Date() });
+}, { connection: { host: <span class="c-s">"cache"</span> }, concurrency: 5 });</pre></div>
+
+      <div class="callout tip">
+        <span class="ttl">🔑 Worker-এর তিনটা সোনার নিয়ম</span>
+        <ol>
+          <li><strong>Idempotent হতে হবে</strong> — একই job দুইবার চললেও ফল যেন একই থাকে (কাস্টমার যেন দুইটা ইমেইল না পায়, দুইবার টাকা না কাটে)। Queue সাধারণত "at-least-once" ডেলিভারি দেয়, মানে মাঝে মাঝে একই job দুইবার আসবেই।</li>
+          <li><strong>Retry with backoff</strong> — fail হলে সাথে সাথে না, একটু অপেক্ষা করে আবার চেষ্টা। বাইরের সার্ভিস (SMS gateway) সাময়িক ডাউন থাকতে পারে।</li>
+          <li><strong>Dead Letter Queue (DLQ)</strong> — ৫ বার চেষ্টা করেও না হলে আলাদা জায়গায় রাখো, যাতে কেউ পরে দেখে ঠিক করতে পারে। হারিয়ে যেতে দিও না।</li>
+        </ol>
+      </div>
+
+      <div class="split">
+        <div class="yes">
+          <h4>✅ কখন Worker লাগবে</h4>
+          <ul>
+            <li>কাজটা ধীর (১ সেকেন্ডের বেশি) এবং ইউজারের সাথে সাথে ফল দেখার দরকার নেই</li>
+            <li>বাইরের অনির্ভরযোগ্য সার্ভিস কল (ইমেইল, SMS, পেমেন্ট webhook)</li>
+            <li>ভারী CPU কাজ: ছবি/ভিডিও প্রসেসিং, PDF, রিপোর্ট</li>
+            <li>নির্ধারিত সময়ের কাজ (cron): রাত ১২টায় রিপোর্ট, প্রতি ঘণ্টায় সিঙ্ক</li>
+            <li>হঠাৎ ভিড় সামলাতে (traffic spike কে queue-তে জমিয়ে ধীরে প্রসেস)</li>
+          </ul>
+        </div>
+        <div class="no">
+          <h4>❌ কখন লাগবে না</h4>
+          <ul>
+            <li>ইউজার এখনই ফল চায় — যেমন লগইন, সার্চ রেজাল্ট, কার্টে যোগ করা</li>
+            <li>কাজটা ৫০ms-এ শেষ হয় — queue-র ওভারহেডই বেশি পড়বে</li>
+            <li>যেখানে কঠোর ধারাবাহিকতা (strict ordering + transaction) লাগে আর আলাদা করলে জটিলতা বাড়ে</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="story">
+        <p>Worker বসানোর পর অর্ডার API এখন ২০০ms-এ উত্তর দেয়। SMS গেটওয়ে ডাউন থাকলেও অর্ডার হয়, SMS পরে চলে যায়। ঈদের আগের রাতে ভিড় বাড়লে রহিম শুধু <code class="inline">docker compose up --scale worker=6</code> চালায়। Docker আর Worker একসাথে কাজ করছে!</p>
+      </div>
+    </section>
+
+    <!-- ================= 4. MICROSERVICE ================= -->
+    <section class="chapter" id="microservice">
+      <div class="ch-num">অধ্যায় ৪</div>
+      <h2>Microservice: ঈদের সেলে ধস</h2>
+
+      <div class="story">
+        <p>দুই বছর পর। হাটবাজার এখন সারা দেশে ডেলিভারি দেয়। টিমে ৩৫ জন ইঞ্জিনিয়ার, ৫টা টিম — Catalog, Order, Payment, Delivery, Notification।</p>
+        <p>ঈদের মেগা সেলের দিন সকাল ১০টা। হঠাৎ পুরো সাইট ডাউন! খুঁজে দেখা গেলো, "সার্চ" ফিচারের একটা ভারী query সব CPU খেয়ে ফেলেছে — আর যেহেতু সব এক অ্যাপে, তাই পেমেন্টও বন্ধ, অর্ডারও বন্ধ। একটা ছোট ফিচারের জন্য কোটি টাকার বিক্রি মিস।</p>
+        <p>এদিকে আরো সমস্যা:</p>
+        <ul>
+          <li>Payment টিম একটা ছোট বাগ ফিক্স করলেও পুরো অ্যাপ আবার ডিপ্লয় করতে হয় — আর সেজন্য বাকি ৪ টিমের অনুমতি লাগে। সপ্তাহে একবারের বেশি রিলিজ সম্ভব না।</li>
+          <li>সার্চে ১০ গুণ বেশি ট্রাফিক, কিন্তু স্কেল করতে হলে পুরো অ্যাপের ১০টা কপি চালাতে হয় — অকারণে টাকা খরচ।</li>
+          <li>কোডবেস ৮ লাখ লাইন। নতুন কেউ এলে বুঝতে ৩ মাস লাগে।</li>
+        </ul>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">🏥 উপমা: গ্রামের ডাক্তার বনাম বড় হাসপাতাল</span>
+        <p>গ্রামের এক ডাক্তার সব রোগ দেখেন — জ্বর, দাঁত, হাড়ভাঙা। রোগী কম হলে এটাই সেরা: সহজ, সস্তা, এক জায়গায় সব। কিন্তু শহরের বড় হাসপাতালে আলাদা বিভাগ — কার্ডিওলজি, অর্থোপেডিক, ডেন্টাল। প্রতিটা বিভাগের নিজস্ব ডাক্তার, নিজস্ব রেকর্ড, নিজস্ব সময়সূচি। ডেন্টালে ভিড় হলে কার্ডিওলজি বন্ধ হয় না।</p>
+        <p>কিন্তু খেয়াল করুন — বড় হাসপাতালে রিসেপশন, রেফারেল, বিভাগের মধ্যে ফাইল চালাচালি — এসবের জন্য আলাদা ব্যবস্থাপনা লাগে। <strong>Microservice-এর এটাই দাম।</strong></p>
+      </div>
+
+      <p><strong>Microservice</strong> মানে বড় অ্যাপকে ব্যবসায়িক সীমানা (business domain) ধরে ছোট ছোট স্বাধীন সার্ভিসে ভাগ করা। প্রতিটা সার্ভিস:</p>
+      <ul>
+        <li>আলাদাভাবে ডিপ্লয় করা যায়</li>
+        <li>আলাদাভাবে স্কেল করা যায়</li>
+        <li>একটা টিমের মালিকানায় থাকে</li>
+        <li><strong>নিজের ডাটাবেস</strong> রাখে (Database per Service) — অন্য সার্ভিস সরাসরি সেই DB-তে হাত দিতে পারে না, API দিয়ে চাইতে হয়</li>
+      </ul>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 760 300" role="img" aria-label="Microservices with API gateway">
+          <rect class="box-blue" x="300" y="8" width="160" height="40" rx="9"/>
+          <text x="380" y="34" text-anchor="middle" class="label">👤 মোবাইল / ওয়েব</text>
+          <line class="arrow" x1="380" y1="48" x2="380" y2="72" marker-end="url(#arr)"/>
+          <rect class="box-accent" x="260" y="76" width="240" height="44" rx="9"/>
+          <text x="380" y="103" text-anchor="middle" class="label">🚪 API Gateway (auth, rate limit)</text>
+          <line class="arrow" x1="300" y1="120" x2="90" y2="156" marker-end="url(#arr)"/>
+          <line class="arrow" x1="340" y1="120" x2="280" y2="156" marker-end="url(#arr)"/>
+          <line class="arrow" x1="420" y1="120" x2="480" y2="156" marker-end="url(#arr)"/>
+          <line class="arrow" x1="460" y1="120" x2="670" y2="156" marker-end="url(#arr)"/>
+          <rect class="box-purple" x="20" y="160" width="150" height="50" rx="9"/><text x="95" y="190" text-anchor="middle" class="label">Catalog</text>
+          <rect class="box-purple" x="210" y="160" width="150" height="50" rx="9"/><text x="285" y="190" text-anchor="middle" class="label">Order</text>
+          <rect class="box-purple" x="400" y="160" width="150" height="50" rx="9"/><text x="475" y="190" text-anchor="middle" class="label">Payment</text>
+          <rect class="box-purple" x="590" y="160" width="150" height="50" rx="9"/><text x="665" y="190" text-anchor="middle" class="label">Delivery</text>
+          <line class="arrow" x1="95" y1="210" x2="95" y2="238" marker-end="url(#arr)"/>
+          <line class="arrow" x1="285" y1="210" x2="285" y2="238" marker-end="url(#arr)"/>
+          <line class="arrow" x1="475" y1="210" x2="475" y2="238" marker-end="url(#arr)"/>
+          <line class="arrow" x1="665" y1="210" x2="665" y2="238" marker-end="url(#arr)"/>
+          <rect class="box-amber" x="35" y="242" width="120" height="44" rx="9"/><text x="95" y="269" text-anchor="middle">MongoDB</text>
+          <rect class="box-amber" x="225" y="242" width="120" height="44" rx="9"/><text x="285" y="269" text-anchor="middle">PostgreSQL</text>
+          <rect class="box-amber" x="415" y="242" width="120" height="44" rx="9"/><text x="475" y="269" text-anchor="middle">PostgreSQL</text>
+          <rect class="box-amber" x="605" y="242" width="120" height="44" rx="9"/><text x="665" y="269" text-anchor="middle">PostGIS</text>
+        </svg>
+        <figcaption>চিত্র ৪: প্রতিটা সার্ভিস স্বাধীন, প্রতিটার নিজের ডাটাবেস। Gateway সব রিকোয়েস্ট সঠিক সার্ভিসে পাঠায়।</figcaption>
+      </figure>
+
+      <h3>Microservice-এর লুকানো দাম (এটা ভালো করে পড়ুন!)</h3>
+      <div class="table-wrap"><table>
+        <tr><th>Monolith-এ যা সহজ ছিলো</th><th>Microservice-এ যা কঠিন হয়ে যায়</th></tr>
+        <tr><td>একটা function call — ন্যানোসেকেন্ডে, কখনো fail করে না</td><td>নেটওয়ার্ক call — ধীর, timeout হতে পারে, সার্ভিস ডাউন থাকতে পারে</td></tr>
+        <tr><td>একটা DB transaction-এ অর্ডার + পেমেন্ট + স্টক একসাথে</td><td>তিন ডাটাবেস — "অর্ধেক সফল" অবস্থা সামলাতে Saga প্যাটার্ন লাগে</td></tr>
+        <tr><td>একটা লগ ফাইল দেখলেই বাগ পাওয়া যায়</td><td>৮টা সার্ভিসের লগ জোড়া লাগাতে Distributed Tracing লাগে</td></tr>
+        <tr><td>একটা ডিপ্লয়</td><td>২০টা পাইপলাইন, Kubernetes, service discovery, monitoring</td></tr>
+        <tr><td>৩ জনের টিমও চালাতে পারে</td><td>শক্ত DevOps সংস্কৃতি আর অভিজ্ঞ টিম লাগে</td></tr>
+      </table></div>
+
+      <div class="split">
+        <div class="yes">
+          <h4>✅ কখন Microservice</h4>
+          <ul>
+            <li>অনেকগুলো টিম একই কোডবেসে একে অপরকে আটকে দিচ্ছে</li>
+            <li>বিভিন্ন অংশের স্কেলিং চাহিদা খুব আলাদা (সার্চ ১০০x, অ্যাডমিন ১x)</li>
+            <li>একটা অংশের ক্র্যাশ বাকিদের থেকে আলাদা রাখা জরুরি (fault isolation)</li>
+            <li>ব্যবসার ডোমেইন স্পষ্ট ও স্থিতিশীল — সীমানা কোথায় টানবেন জানেন</li>
+            <li>কোনো অংশে আলাদা প্রযুক্তি দরকার (যেমন ML-এর জন্য Python)</li>
+          </ul>
+        </div>
+        <div class="no">
+          <h4>❌ কখন Microservice না</h4>
+          <ul>
+            <li>নতুন স্টার্টআপ, প্রোডাক্ট এখনো খুঁজছে কী বানাবে</li>
+            <li>টিম ছোট (মোটামুটি ১০-১৫ জনের কম)</li>
+            <li>DevOps, monitoring, CI/CD-এর ভিত্তি এখনো নেই</li>
+            <li>শুধু "বড় কোম্পানিরা করে" বলে</li>
+            <li>সার্ভিসগুলো এত জড়ানো যে সবসময় একসাথে ডিপ্লয় করতে হয় — একে বলে <strong>Distributed Monolith</strong>, দুই দুনিয়ার খারাপটা</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout solution">
+        <span class="ttl">✅ রহিমের সিদ্ধান্ত: ধাপে ধাপে কাটা (Strangler Fig Pattern)</span>
+        <p>রহিম একদিনে সব ভাঙেনি। প্রথমে সবচেয়ে সমস্যাযুক্ত অংশ — <strong>Search/Catalog</strong> — আলাদা করলো। তারপর Payment (কারণ এর নিরাপত্তা ও নির্ভরযোগ্যতার চাহিদা আলাদা)। বাকি অংশ এখনো Monolith-এ — এবং তাতে কোনো সমস্যা নেই। একে বলে <strong>Modular Monolith → ধীরে ধীরে Microservice</strong>।</p>
+      </div>
+    </section>
+
+    <!-- ================= 5. DATABASE ================= -->
+    <section class="chapter" id="database">
+      <div class="ch-num">অধ্যায় ৫</div>
+      <h2>Multiple Database: সবার আলমারি এক না</h2>
+
+      <div class="story">
+        <p>Catalog টিমের লিডার নাদিয়া সমস্যায় পড়েছে। হাটবাজারে এখন ২ লাখ প্রোডাক্ট। শাড়ির আছে "কাপড়ের ধরন, পাড়ের রং", মোবাইলের আছে "RAM, ক্যামেরা, ব্যাটারি", চালের আছে "জাত, বস্তার ওজন"। PostgreSQL-এর টেবিলে প্রতিটা নতুন ক্যাটাগরির জন্য কলাম যোগ করতে করতে টেবিলে ২০০ কলাম, বেশিরভাগই খালি।</p>
+        <p>ওদিকে কাস্টমার সার্চ করে "লাল জামদানি" — আর <code class="inline">LIKE '%লাল%জামদানি%'</code> query ৪ সেকেন্ড নেয়, বানান একটু ভুল হলে কিছুই পায় না।</p>
+        <p>আর হোমপেজ প্রতিবার লোড হলে একই "আজকের অফার" ডাটাবেস থেকে আনা হচ্ছে — সেকেন্ডে ৫,০০০ বার একই query!</p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">🏠 উপমা: বাড়ির আলাদা আলাদা আলমারি</span>
+        <p>আপনি কি জামাকাপড়, চাল-ডাল, ওষুধ আর গয়না সব একই আলমারিতে রাখেন? না। জামার জন্য ওয়ার্ডরোব, চালের জন্য ড্রাম, ওষুধের জন্য ছোট বাক্স যেটা হাতের কাছে থাকে, গয়নার জন্য লকার। প্রতিটা জিনিসের প্রকৃতি অনুযায়ী আলাদা সংরক্ষণ।</p>
+        <p>ডাটাবেসও তাই। প্রতিটা ডাটার আচরণ আলাদা — একে বলে <strong>Polyglot Persistence</strong>।</p>
+      </div>
+
+      <div class="table-wrap"><table>
+        <tr><th>ডাটাবেস ধরন</th><th>উদাহরণ</th><th>কিসের জন্য সেরা</th><th>হাটবাজারে কোথায়</th></tr>
+        <tr><td><strong>Relational (SQL)</strong></td><td>PostgreSQL, MySQL</td><td>টাকা-পয়সা, সম্পর্কযুক্ত ডাটা, ACID transaction — "হয় পুরোটা, নয় কিছুই না"</td><td>অর্ডার, পেমেন্ট, ইউজার অ্যাকাউন্ট</td></tr>
+        <tr><td><strong>Document (NoSQL)</strong></td><td>MongoDB</td><td>প্রতিটা রেকর্ডের আকার আলাদা, ঘন ঘন structure বদলায়</td><td>প্রোডাক্ট ক্যাটালগ (শাড়ি বনাম মোবাইল)</td></tr>
+        <tr><td><strong>Key-Value / Cache</strong></td><td>Redis</td><td>মেমোরিতে অতি দ্রুত (মাইক্রোসেকেন্ড) পড়া-লেখা, অস্থায়ী ডাটা</td><td>Session, কার্ট, হোমপেজ cache, rate limit</td></tr>
+        <tr><td><strong>Search Engine</strong></td><td>Elasticsearch, OpenSearch</td><td>Full-text সার্চ, বানান ভুল সহ্য (fuzzy), ফিল্টার, র‍্যাংকিং</td><td>"লাল জামদানি" সার্চ</td></tr>
+        <tr><td><strong>Time-series</strong></td><td>TimescaleDB, InfluxDB</td><td>সময়ের সাথে ক্রমাগত আসা মেট্রিক</td><td>সার্ভার মনিটরিং, ডেলিভারি রাইডারের লোকেশন হিস্টরি</td></tr>
+        <tr><td><strong>Graph</strong></td><td>Neo4j</td><td>সম্পর্কের জাল — "যারা এটা কিনেছে তারা ওটাও..."</td><td>রেকমেন্ডেশন (পরে)</td></tr>
+      </table></div>
+
+      <h3>সবচেয়ে কঠিন প্রশ্ন: ডাটা কীভাবে সিঙ্কে থাকবে?</h3>
+      <p>প্রোডাক্টের আসল ডাটা থাকে MongoDB-তে, কিন্তু সার্চের জন্য কপি থাকে Elasticsearch-এ। দাম বদলালে দুই জায়গাতেই বদলাতে হবে। কোড যদি এভাবে লেখেন:</p>
+      <div class="code"><div class="code-head"><span>❌ Dual Write — বিপজ্জনক</span><button class="copy">কপি</button></div><pre><span class="c-k">await</span> mongo.products.update(id, { price: 1200 });
+<span class="c-c">// এখানে সার্ভার ক্র্যাশ করলে? Elasticsearch-এ পুরনো দাম থেকে যাবে!</span>
+<span class="c-k">await</span> elastic.update(id, { price: 1200 });</pre></div>
+      <p>দুইটা আলাদা সিস্টেমে একসাথে লেখা কখনো ১০০% নিরাপদ না। সমাধান — একটাকে <strong>Source of Truth</strong> ধরুন, তারপর পরিবর্তনটা একটা <strong>event</strong> হিসেবে প্রকাশ করুন, আর বাকিরা সেই event শুনে নিজেদের আপডেট করুক। এই event পৌঁছানোর নির্ভরযোগ্য ব্যবস্থাই হলো আমাদের পরের অধ্যায় — <strong>Kafka</strong>। (আরো নিরাপদ পদ্ধতি: <strong>Outbox Pattern</strong> বা <strong>CDC — Change Data Capture</strong>, যেমন Debezium।)</p>
+
+      <div class="callout tip">
+        <span class="ttl">🧠 Eventual Consistency মেনে নেওয়া</span>
+        <p>Multiple Database মানে ডাটা সব জায়গায় <em>একই মুহূর্তে</em> এক থাকবে না — কয়েক মিলিসেকেন্ড থেকে কয়েক সেকেন্ড পিছিয়ে থাকতে পারে। প্রশ্ন হলো: <strong>ব্যবসার জন্য সেটা কি ঠিক আছে?</strong> সার্চে দাম ২ সেকেন্ড পরে আপডেট হলে সমস্যা নেই। কিন্তু চেকআউটে দাম সবসময় Source of Truth (PostgreSQL/MongoDB) থেকে নিতে হবে, cache বা search থেকে না।</p>
+      </div>
+
+      <div class="split">
+        <div class="yes">
+          <h4>✅ কখন একাধিক ডাটাবেস</h4>
+          <ul>
+            <li>একটা ডাটাবেস নির্দিষ্ট কাজে স্পষ্টভাবে দুর্বল (যেমন SQL-এ full-text সার্চ)</li>
+            <li>Read লোড অনেক বেশি — cache দরকার</li>
+            <li>Microservice-এ প্রতিটা সার্ভিসের ডাটা আলাদা রাখতে</li>
+            <li>ডাটার আকার/আচরণ মৌলিকভাবে আলাদা</li>
+          </ul>
+        </div>
+        <div class="no">
+          <h4>❌ কখন না</h4>
+          <ul>
+            <li>PostgreSQL-ই কাজটা ভালো পারে — এটা JSONB (document), full-text search, এমনকি queue-ও কিছুটা সামলাতে পারে!</li>
+            <li>প্রতিটা নতুন ডাটাবেস = নতুন backup, monitoring, security, শেখার খরচ</li>
+            <li>টিমে কেউ সেই ডাটাবেস চালাতে জানে না</li>
+          </ul>
+        </div>
+      </div>
+      <div class="callout solution">
+        <span class="ttl">✅ নিয়ম</span>
+        <p><strong>"একটা দিয়ে শুরু করুন, ব্যথা হলে দ্বিতীয়টা।"</strong> প্রথম দিনেই ৫টা ডাটাবেস বসানো মানে ৫ গুণ ঝামেলা। সাধারণত প্রথম যে দ্বিতীয় ডাটাবেস আসে সেটা Redis (cache), তারপর search engine।</p>
+      </div>
+    </section>
+
+    <!-- ================= 6. KAFKA ================= -->
+    <section class="chapter" id="kafka">
+      <div class="ch-num">অধ্যায় ৬</div>
+      <h2>Kafka: শহরের ডাকঘর (আসলে, খবরের কাগজের আর্কাইভ)</h2>
+
+      <div class="story">
+        <p>হাটবাজার এখন দিনে ৫ লাখ অর্ডার পায়। একটা অর্ডার হলে কতজনের জানা দরকার?</p>
+        <ul>
+          <li><strong>Payment</strong> — টাকা কাটো</li>
+          <li><strong>Inventory</strong> — স্টক কমাও</li>
+          <li><strong>Delivery</strong> — রাইডার খোঁজো</li>
+          <li><strong>Notification</strong> — কাস্টমারকে জানাও</li>
+          <li><strong>Analytics</strong> — ড্যাশবোর্ড আপডেট করো</li>
+          <li><strong>Fraud Detection</strong> — সন্দেহজনক কিনা দেখো</li>
+          <li><strong>Loyalty</strong> — পয়েন্ট যোগ করো</li>
+        </ul>
+        <p>Order সার্ভিস প্রথমে সবাইকে সরাসরি HTTP দিয়ে ডাকতো। ফলাফল: Analytics সার্ভিস ধীর হলে অর্ডারও ধীর। Loyalty সার্ভিস ডাউন হলে অর্ডার fail। আর নতুন কোনো টিম অর্ডারের খবর চাইলে Order টিমকে কোড বদলাতে হয়। Order টিম বিরক্ত: <em>"আমরা কি পুরো কোম্পানির পিয়ন নাকি?"</em></p>
+      </div>
+
+      <div class="callout analogy">
+        <span class="ttl">📰 উপমা: খবরের কাগজ বনাম ফোন করে খবর দেওয়া</span>
+        <p>ধরুন গ্রামে বিয়ের খবর দিতে হবে। পুরনো উপায়: প্রতিটা বাড়িতে গিয়ে বলা। কেউ বাড়ি না থাকলে আবার যেতে হবে। নতুন কেউ গ্রামে এলে তাকেও খুঁজে বের করতে হবে।</p>
+        <p>নতুন উপায়: বাজারের নোটিশবোর্ডে (বা পত্রিকায়) একবার ছাপিয়ে দাও। যার দরকার, সে নিজের সময়ে এসে পড়ে নেবে। আর এই পত্রিকার পুরনো সংখ্যাও আর্কাইভে থাকে — কেউ এক সপ্তাহ বাইরে থাকলে ফিরে এসে যেখানে ছেড়েছিলো সেখান থেকে পড়তে পারে।</p>
+        <p><strong>Kafka</strong> হলো এই পত্রিকা + আর্কাইভ। Order সার্ভিস শুধু একবার লেখে: <em>"অর্ডার #১২৩ হয়েছে"</em>। কে পড়লো, কে পড়লো না — Order সার্ভিসের মাথাব্যথা না।</p>
+      </div>
+
+      <h3>Kafka-র মূল ধারণাগুলো</h3>
+      <ul>
+        <li><strong>Event</strong> — যা ঘটে গেছে তার রেকর্ড। "OrderPlaced", "PaymentCompleted"। অতীত কাল — বদলানো যায় না।</li>
+        <li><strong>Producer</strong> — যে event লেখে (Order সার্ভিস)।</li>
+        <li><strong>Topic</strong> — event-এর বিভাগ, পত্রিকার পাতার মতো: <code class="inline">orders</code>, <code class="inline">payments</code>।</li>
+        <li><strong>Partition</strong> — একটা topic-কে কয়েক ভাগে ভাগ করা, যাতে একসাথে অনেকে পড়তে পারে। <em>একই partition-এর ভেতরে ক্রম (order) ঠিক থাকে।</em> তাই একই কাস্টমারের সব event একই key (যেমন <code class="inline">customerId</code>) দিয়ে পাঠালে সেগুলো ক্রমানুসারে থাকে।</li>
+        <li><strong>Consumer Group</strong> — যারা পড়ে। প্রতিটা group পুরো topic নিজের মতো পড়ে। একটা group-এর ভেতরে partition-গুলো সদস্যদের মধ্যে ভাগ হয়।</li>
+        <li><strong>Offset</strong> — বুকমার্ক। প্রতিটা group কোথায় পর্যন্ত পড়েছে মনে রাখে। ক্র্যাশ করলে সেখান থেকেই আবার শুরু।</li>
+        <li><strong>Retention</strong> — পড়ার পরেও event মুছে যায় না, নির্দিষ্ট সময় (যেমন ৭ দিন) থাকে। তাই নতুন সার্ভিস চাইলে পুরনো event আবার <strong>replay</strong> করতে পারে।</li>
+      </ul>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 760 300" role="img" aria-label="Kafka topic, partitions and consumer groups">
+          <rect class="box-accent" x="10" y="120" width="130" height="60" rx="10"/>
+          <text x="75" y="146" text-anchor="middle" class="label">Order সার্ভিস</text>
+          <text x="75" y="166" text-anchor="middle" class="small">Producer</text>
+          <line class="arrow-accent" x1="140" y1="150" x2="196" y2="150" marker-end="url(#arrA)"/>
+          <rect class="box" x="200" y="40" width="300" height="220" rx="12"/>
+          <text x="350" y="64" text-anchor="middle" class="label">Topic: orders</text>
+          <!-- partitions -->
+          <g>
+            <rect class="box-amber" x="220" y="80" width="260" height="44" rx="7"/>
+            <text x="236" y="107" class="small">P0</text>
+            <rect class="box" x="262" y="88" width="30" height="28" rx="4"/><rect class="box" x="296" y="88" width="30" height="28" rx="4"/><rect class="box" x="330" y="88" width="30" height="28" rx="4"/><rect class="box" x="364" y="88" width="30" height="28" rx="4"/>
+            <rect class="box-amber" x="220" y="134" width="260" height="44" rx="7"/>
+            <text x="236" y="161" class="small">P1</text>
+            <rect class="box" x="262" y="142" width="30" height="28" rx="4"/><rect class="box" x="296" y="142" width="30" height="28" rx="4"/><rect class="box" x="330" y="142" width="30" height="28" rx="4"/>
+            <rect class="box-amber" x="220" y="188" width="260" height="44" rx="7"/>
+            <text x="236" y="215" class="small">P2</text>
+            <rect class="box" x="262" y="196" width="30" height="28" rx="4"/><rect class="box" x="296" y="196" width="30" height="28" rx="4"/><rect class="box" x="330" y="196" width="30" height="28" rx="4"/><rect class="box" x="364" y="196" width="30" height="28" rx="4"/><rect class="box" x="398" y="196" width="30" height="28" rx="4"/>
+            <text x="350" y="250" text-anchor="middle" class="tiny">প্রতিটা বাক্স = একটা event (offset ০, ১, ২ ...) → নতুনটা ডানে যোগ হয়</text>
+          </g>
+          <line class="arrow" x1="500" y1="150" x2="560" y2="40" marker-end="url(#arr)"/>
+          <line class="arrow" x1="500" y1="150" x2="560" y2="110" marker-end="url(#arr)"/>
+          <line class="arrow" x1="500" y1="150" x2="560" y2="180" marker-end="url(#arr)"/>
+          <line class="arrow" x1="500" y1="150" x2="560" y2="252" marker-end="url(#arr)"/>
+          <rect class="box-purple" x="564" y="16" width="186" height="46" rx="9"/><text x="657" y="36" text-anchor="middle" class="label">Payment group</text><text x="657" y="53" text-anchor="middle" class="tiny">৩ instance, প্রত্যেকে ১ partition</text>
+          <rect class="box-purple" x="564" y="86" width="186" height="46" rx="9"/><text x="657" y="114" text-anchor="middle" class="label">Inventory group</text>
+          <rect class="box-purple" x="564" y="156" width="186" height="46" rx="9"/><text x="657" y="184" text-anchor="middle" class="label">Notification group</text>
+          <rect class="box-purple" x="564" y="228" width="186" height="46" rx="9"/><text x="657" y="248" text-anchor="middle" class="label">Analytics group</text><text x="657" y="265" text-anchor="middle" class="tiny">ধীর হলেও কাউকে আটকায় না</text>
+        </svg>
+        <figcaption>চিত্র ৫: Producer একবার লেখে; প্রতিটা Consumer Group নিজের offset নিয়ে স্বাধীনভাবে পড়ে।</figcaption>
+      </figure>
+
+      <h3>কোডে দেখি (KafkaJS)</h3>
+      <div class="code"><div class="code-head"><span>order-service/publish.js — Producer</span><button class="copy">কপি</button></div><pre><span class="c-k">await</span> producer.send({
+  topic: <span class="c-s">"orders"</span>,
+  messages: [{
+    key: order.customerId,   <span class="c-c">// একই কাস্টমারের event একই partition-এ → ক্রম ঠিক থাকে</span>
+    value: JSON.stringify({
+      type: <span class="c-s">"OrderPlaced"</span>,
+      eventId: crypto.randomUUID(),   <span class="c-c">// duplicate ধরতে কাজে লাগবে</span>
+      orderId: order.id,
+      items: order.items,
+      total: order.total,
+      at: <span class="c-k">new</span> Date().toISOString()
+    })
+  }]
+});</pre></div>
+
+      <div class="code"><div class="code-head"><span>inventory-service/consume.js — Consumer</span><button class="copy">কপি</button></div><pre><span class="c-k">const</span> consumer = kafka.consumer({ groupId: <span class="c-s">"inventory"</span> });
+<span class="c-k">await</span> consumer.subscribe({ topic: <span class="c-s">"orders"</span> });
+
+<span class="c-k">await</span> consumer.run({
+  eachMessage: <span class="c-k">async</span> ({ message }) =&gt; {
+    <span class="c-k">const</span> evt = JSON.parse(message.value);
+    <span class="c-k">if</span> (evt.type !== <span class="c-s">"OrderPlaced"</span>) <span class="c-k">return</span>;
+
+    <span class="c-c">// Idempotency: এই eventId আগে প্রসেস হয়েছে? তাহলে বাদ</span>
+    <span class="c-k">if</span> (<span class="c-k">await</span> processed.has(evt.eventId)) <span class="c-k">return</span>;
+
+    <span class="c-k">await</span> db.transaction(<span class="c-k">async</span> (tx) =&gt; {
+      <span class="c-k">for</span> (<span class="c-k">const</span> item <span class="c-k">of</span> evt.items) <span class="c-k">await</span> tx.decreaseStock(item.sku, item.qty);
+      <span class="c-k">await</span> tx.markProcessed(evt.eventId);
+    });
+  }
+});</pre></div>
+
+      <h3>Kafka বনাম সাধারণ Queue (RabbitMQ/SQS) — বড় বিভ্রান্তি</h3>
+      <div class="table-wrap"><table>
+        <tr><th></th><th>সাধারণ Queue (অধ্যায় ৩-এর Worker)</th><th>Kafka (Event Stream)</th></tr>
+        <tr><td>উপমা</td><td>রান্নাঘরের স্লিপ — একজন বাবুর্চি নিলে আর কেউ পায় না</td><td>পত্রিকা — হাজার জন একই খবর পড়তে পারে</td></tr>
+        <tr><td>পড়ার পর মেসেজ</td><td>মুছে যায়</td><td>থেকে যায় (retention পর্যন্ত), replay করা যায়</td></tr>
+        <tr><td>মূল উদ্দেশ্য</td><td>"এই কাজটা করো" (command / task)</td><td>"এটা ঘটেছে" (event / fact)</td></tr>
+        <tr><td>কতজন পায়</td><td>সাধারণত একজন worker</td><td>যত consumer group, সবাই</td></tr>
+        <tr><td>Throughput</td><td>হাজার/সেকেন্ড পর্যায়ে যথেষ্ট</td><td>লাখ-মিলিয়ন/সেকেন্ড</td></tr>
+        <tr><td>চালানো কতটা কঠিন</td><td>সহজ</td><td>ভারী — managed সার্ভিস (Confluent, AWS MSK) প্রায়ই ভালো</td></tr>
+      </table></div>
+
+      <div class="split">
+        <div class="yes">
+          <h4>✅ কখন Kafka</h4>
+          <ul>
+            <li>একটা event অনেকগুলো সার্ভিসের জানা দরকার (fan-out)</li>
+            <li>সার্ভিসগুলোকে একে অপর থেকে আলগা (decouple) রাখতে চান</li>
+            <li>বিপুল পরিমাণ ডাটা স্ট্রিম: ক্লিক, লোকেশন, লগ, IoT</li>
+            <li>পুরনো event আবার চালানো (replay) বা audit trail দরকার</li>
+            <li>একাধিক ডাটাবেস সিঙ্কে রাখা (CDC)</li>
+            <li>রিয়েল-টাইম অ্যানালিটিক্স / স্ট্রিম প্রসেসিং</li>
+          </ul>
+        </div>
+        <div class="no">
+          <h4>❌ কখন Kafka না</h4>
+          <ul>
+            <li>শুধু কিছু background job চালাতে — Redis/BullMQ বা SQS যথেষ্ট</li>
+            <li>সাথে সাথে উত্তর লাগে (request-response) — যেমন "এই কুপন বৈধ?" — সাধারণ API call করুন</li>
+            <li>দিনে কয়েক হাজার মেসেজ, ২টা সার্ভিস — Kafka চালানোর খরচ লাভের চেয়ে বেশি</li>
+            <li>টিমে কেউ distributed system ডিবাগ করতে জানে না</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout problem">
+        <span class="ttl">⚠️ সাবধান: Kafka জাদু না</span>
+        <ul>
+          <li>Consumer একই মেসেজ দুইবার পেতে পারে → সবসময় <strong>idempotent</strong> consumer লিখুন।</li>
+          <li>ক্রম শুধু <strong>একটা partition-এর ভেতরে</strong> নিশ্চিত, পুরো topic-এ না।</li>
+          <li>Consumer group-এ partition-এর চেয়ে বেশি instance চালালে বাড়তিগুলো বসে থাকবে।</li>
+          <li>Event-এর structure বদলালে পুরনো consumer ভেঙে যেতে পারে → <strong>Schema Registry</strong> / versioning ব্যবহার করুন।</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ================= 7. TOGETHER ================= -->
+    <section class="chapter" id="together">
+      <div class="ch-num">অধ্যায় ৭</div>
+      <h2>সব মিলিয়ে: একটা অর্ডারের যাত্রা</h2>
+
+      <div class="story">
+        <p>সিলেটের ফারহানা আপা ঈদের জন্য একটা জামদানি শাড়ি অর্ডার করলেন। চলুন দেখি পর্দার পেছনে কী কী ঘটে — আর প্রতিটা ধাপে কোন টুল কেন আছে।</p>
+      </div>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 760 420" role="img" aria-label="Full architecture">
+          <rect class="box-blue" x="300" y="8" width="160" height="40" rx="9"/><text x="380" y="34" text-anchor="middle" class="label">📱 ফারহানা আপা</text>
+          <line class="arrow" x1="380" y1="48" x2="380" y2="68" marker-end="url(#arr)"/>
+          <rect class="box-accent" x="290" y="72" width="180" height="38" rx="9"/><text x="380" y="96" text-anchor="middle" class="label">API Gateway</text>
+
+          <line class="arrow" x1="320" y1="110" x2="110" y2="140" marker-end="url(#arr)"/>
+          <line class="arrow" x1="380" y1="110" x2="380" y2="140" marker-end="url(#arr)"/>
+
+          <rect class="box-purple" x="30" y="144" width="160" height="46" rx="9"/><text x="110" y="172" text-anchor="middle" class="label">Catalog সার্ভিস</text>
+          <rect class="box-purple" x="300" y="144" width="160" height="46" rx="9"/><text x="380" y="172" text-anchor="middle" class="label">Order সার্ভিস</text>
+
+          <line class="arrow" x1="60" y1="190" x2="40" y2="218" marker-end="url(#arr)"/>
+          <line class="arrow" x1="110" y1="190" x2="110" y2="218" marker-end="url(#arr)"/>
+          <line class="arrow" x1="160" y1="190" x2="180" y2="218" marker-end="url(#arr)"/>
+          <rect class="box-amber" x="2" y="222" width="72" height="34" rx="7"/><text x="38" y="244" text-anchor="middle" class="tiny" style="fill:var(--text)">Redis</text>
+          <rect class="box-amber" x="78" y="222" width="72" height="34" rx="7"/><text x="114" y="244" text-anchor="middle" class="tiny" style="fill:var(--text)">MongoDB</text>
+          <rect class="box-amber" x="154" y="222" width="72" height="34" rx="7"/><text x="190" y="244" text-anchor="middle" class="tiny" style="fill:var(--text)">Elastic</text>
+
+          <line class="arrow" x1="460" y1="167" x2="530" y2="167" marker-end="url(#arr)"/>
+          <rect class="box-amber" x="534" y="148" width="110" height="38" rx="7"/><text x="589" y="172" text-anchor="middle">PostgreSQL</text>
+
+          <line class="arrow-accent" x1="380" y1="190" x2="380" y2="240" marker-end="url(#arrA)"/>
+          <text x="392" y="220" class="tiny">OrderPlaced event</text>
+          <rect class="box" x="140" y="244" width="480" height="44" rx="10" style="stroke:var(--accent);stroke-width:2"/>
+          <text x="380" y="272" text-anchor="middle" class="label">Kafka — topic: orders</text>
+
+          <line class="arrow" x1="200" y1="288" x2="80" y2="326" marker-end="url(#arr)"/>
+          <line class="arrow" x1="300" y1="288" x2="260" y2="326" marker-end="url(#arr)"/>
+          <line class="arrow" x1="460" y1="288" x2="500" y2="326" marker-end="url(#arr)"/>
+          <line class="arrow" x1="560" y1="288" x2="680" y2="326" marker-end="url(#arr)"/>
+
+          <rect class="box-purple" x="10" y="330" width="140" height="42" rx="9"/><text x="80" y="356" text-anchor="middle">Payment</text>
+          <rect class="box-purple" x="190" y="330" width="140" height="42" rx="9"/><text x="260" y="356" text-anchor="middle">Inventory</text>
+          <rect class="box-purple" x="430" y="330" width="140" height="42" rx="9"/><text x="500" y="356" text-anchor="middle">Notification</text>
+          <rect class="box-purple" x="610" y="330" width="140" height="42" rx="9"/><text x="680" y="356" text-anchor="middle">Analytics</text>
+
+          <line class="arrow" x1="500" y1="372" x2="500" y2="388" marker-end="url(#arr)"/>
+          <rect class="box-red" x="410" y="390" width="180" height="26" rx="6"/><text x="500" y="408" text-anchor="middle" class="tiny" style="fill:var(--text)">Queue → Email/SMS Worker</text>
+
+          <rect x="626" y="10" width="126" height="92" rx="10" fill="none" stroke="var(--blue)" stroke-dasharray="5 4"/>
+          <text x="689" y="34" text-anchor="middle" class="small">🐳 সবকিছু</text>
+          <text x="689" y="54" text-anchor="middle" class="small">Docker container-এ</text>
+          <text x="689" y="74" text-anchor="middle" class="small">Kubernetes</text>
+          <text x="689" y="92" text-anchor="middle" class="small">দিয়ে চালানো</text>
+        </svg>
+        <figcaption>চিত্র ৬: হাটবাজারের পূর্ণ আর্কিটেকচার — প্রতিটা অংশ একটা নির্দিষ্ট সমস্যার সমাধান।</figcaption>
+      </figure>
+
+      <ol class="steps">
+        <li><strong>সার্চ "জামদানি"</strong> → Gateway → Catalog সার্ভিস → <strong>Elasticsearch</strong> (বানান ভুল হলেও খুঁজে পায়)। হোমপেজের অফার আসে <strong>Redis</strong> cache থেকে — ১ms-এ।</li>
+        <li><strong>প্রোডাক্ট পেজ</strong> → শাড়ির বিস্তারিত (পাড়, সুতা, রং) আসে <strong>MongoDB</strong> থেকে, কারণ প্রতিটা প্রোডাক্টের গঠন আলাদা।</li>
+        <li><strong>"অর্ডার করুন"</strong> → Order সার্ভিস <strong>PostgreSQL</strong>-এ transaction দিয়ে অর্ডার সেভ করে (টাকার হিসাব — ACID দরকার)। একই transaction-এ একটা "outbox" রো লেখে।</li>
+        <li><strong>Event প্রকাশ</strong> → outbox থেকে <code class="inline">OrderPlaced</code> event <strong>Kafka</strong>-তে যায়। ফারহানা আপা ৩০০ms-এর মধ্যে দেখেন "অর্ডার গৃহীত হয়েছে"।</li>
+        <li><strong>সবাই নিজের মতো কাজ করে</strong> → Payment টাকা কাটে, Inventory স্টক কমায়, Analytics ড্যাশবোর্ডে যোগ করে — একে অপরের অপেক্ষা ছাড়াই।</li>
+        <li><strong>Notification সার্ভিস</strong> → ইমেইল/SMS-এর কাজ <strong>Queue</strong>-তে দেয়, <strong>Worker</strong> PDF বানিয়ে পাঠায়। SMS গেটওয়ে ডাউন? Worker ৫ মিনিট পরে আবার চেষ্টা করবে।</li>
+        <li><strong>পেমেন্ট fail করলে?</strong> → Payment সার্ভিস <code class="inline">PaymentFailed</code> event দেয় → Order সার্ভিস অর্ডার বাতিল করে, Inventory স্টক ফেরত দেয়। একে বলে <strong>Saga</strong> — distributed transaction-এর বদলে একগুচ্ছ event আর ক্ষতিপূরণমূলক (compensating) কাজ।</li>
+        <li><strong>পুরো জিনিসটা</strong> চলে <strong>Docker</strong> container-এ; ঈদের দিন Kubernetes Catalog আর Order সার্ভিসের container সংখ্যা স্বয়ংক্রিয়ভাবে বাড়িয়ে দেয়।</li>
+      </ol>
+
+      <div class="callout tip">
+        <span class="ttl">🧠 Kafka আর Queue দুটোই কেন?</span>
+        <p>Kafka-তে "অর্ডার হয়েছে" — এটা একটা <strong>ঘটনা</strong>, যা ৬টা সার্ভিসের জানা দরকার। কিন্তু Notification সার্ভিসের ভেতরে "এই ইমেইলটা পাঠাও" — এটা একটা <strong>কাজ</strong>, যা একজন worker করলেই হবে, retry আর delay দরকার। দুটো আলাদা সমস্যা, তাই আলাদা টুল।</p>
+      </div>
+    </section>
+
+    <!-- ================= 8. DECISION ================= -->
+    <section class="chapter" id="decision">
+      <div class="ch-num">অধ্যায় ৮</div>
+      <h2>কখন কী — Decision Guide</h2>
+      <p>নিচের টেবিলটা প্রিন্ট করে দেয়ালে লাগিয়ে রাখতে পারেন। বাম পাশে <strong>লক্ষণ</strong>, ডানে <strong>ওষুধ</strong>।</p>
+
+      <div class="table-wrap"><table>
+        <tr><th>আপনি যে সমস্যা দেখছেন (লক্ষণ)</th><th>সম্ভাব্য সমাধান</th><th>আগে যা চেষ্টা করবেন</th></tr>
+        <tr><td>"আমার মেশিনে চলে, তোমারটায় না" / ডিপ্লয়ে প্রতিবার নতুন সমস্যা</td><td><strong>Docker</strong></td><td>—  (Docker সস্তা, প্রায় সবসময় লাভজনক)</td></tr>
+        <tr><td>API ধীর কারণ ইমেইল/PDF/ছবি প্রসেস হচ্ছে</td><td><strong>Queue + Worker</strong></td><td>কাজটা আসলেই ধীর কিনা মাপুন (profiling)</td></tr>
+        <tr><td>বাইরের সার্ভিস ডাউন হলে আমার ফিচারও fail</td><td><strong>Queue + Worker + Retry</strong></td><td>Timeout আর circuit breaker</td></tr>
+        <tr><td>একই ডাটা বারবার পড়ে DB-র উপর চাপ</td><td><strong>Redis cache</strong></td><td>Index ঠিক আছে? Query অপটিমাইজ?</td></tr>
+        <tr><td>Full-text / fuzzy সার্চ ধীর বা খারাপ</td><td><strong>Elasticsearch</strong></td><td>PostgreSQL full-text search + trigram index</td></tr>
+        <tr><td>প্রতিটা রেকর্ডের গঠন আলাদা</td><td><strong>MongoDB</strong> (Document DB)</td><td>PostgreSQL-এর JSONB কলাম</td></tr>
+        <tr><td>অনেক টিম একে অপরের ডিপ্লয় আটকাচ্ছে</td><td><strong>Microservice</strong></td><td>Modular Monolith — কোডের ভেতরে স্পষ্ট সীমানা</td></tr>
+        <tr><td>একটা ফিচারের ক্র্যাশে পুরো সাইট ডাউন</td><td><strong>সেই অংশকে আলাদা সার্ভিস</strong></td><td>Resource limit, bulkhead, আলাদা worker pool</td></tr>
+        <tr><td>একটা ঘটনা ৫+ সার্ভিসের জানা দরকার</td><td><strong>Kafka</strong></td><td>ছোট স্কেলে Redis Streams / RabbitMQ fanout</td></tr>
+        <tr><td>সেকেন্ডে লাখো event (ক্লিক, লোকেশন, লগ)</td><td><strong>Kafka</strong></td><td>—</td></tr>
+        <tr><td>একাধিক DB-র ডাটা সিঙ্কে রাখতে হবে</td><td><strong>Outbox / CDC + Kafka</strong></td><td>একটাই DB রাখা যায় কিনা ভাবুন</td></tr>
+      </table></div>
+
+      <h3>স্কেল অনুযায়ী মোটামুটি রোডম্যাপ</h3>
+      <div class="table-wrap"><table>
+        <tr><th>পর্যায়</th><th>ইউজার / টিম</th><th>আর্কিটেকচার</th></tr>
+        <tr><td>🌱 শুরু</td><td>শ'খানেক ইউজার, ১-৩ জন ডেভ</td><td>Monolith + একটা PostgreSQL + Docker</td></tr>
+        <tr><td>🌿 বাড়ছে</td><td>হাজারো ইউজার, ৩-১০ জন</td><td>+ Redis cache + Queue/Worker + Read replica</td></tr>
+        <tr><td>🌳 বড়</td><td>লাখো ইউজার, ১০-৪০ জন, কয়েকটা টিম</td><td>Modular Monolith → ২-৫টা মূল সার্ভিস আলাদা, + Search engine</td></tr>
+        <tr><td>🏙️ অনেক বড়</td><td>মিলিয়ন ইউজার, ৫০+ জন, অনেক টিম</td><td>Microservices + Kafka + Polyglot DB + Kubernetes + Observability</td></tr>
+      </table></div>
+      <p class="en">এগুলো কঠোর নিয়ম না, দিকনির্দেশনা। আসল সংখ্যা নির্ভর করে আপনার ডাটা, ট্রাফিক প্যাটার্ন আর টিমের অভিজ্ঞতার উপর।</p>
+    </section>
+
+    <!-- ================= 9. CASES ================= -->
+    <section class="chapter" id="cases">
+      <div class="ch-num">অধ্যায় ৯</div>
+      <h2>Case Study প্রশ্ন ও উত্তর</h2>
+      <p>ইন্টারভিউ বা বাস্তব কাজে এই ধরনের প্রশ্ন আসে। উত্তর দেখার আগে নিজে ২ মিনিট ভাবুন — আর মনে রাখুন, ভালো উত্তর সবসময় শুরু হয় <strong>"এটা নির্ভর করে..."</strong> দিয়ে, তারপর কিসের উপর নির্ভর করে সেটা ব্যাখ্যা।</p>
+
+      <details class="qa"><summary>কেস ১: ৪ জনের একটা স্টার্টআপ ফুড ডেলিভারি অ্যাপ বানাচ্ছে। CTO বলছেন শুরু থেকেই Microservice + Kafka দিয়ে বানাতে, "পরে স্কেল করতে হবে তো।" আপনি কী বলবেন?</summary>
+        <div class="ans">
+          <p><strong>সুপারিশ: Modular Monolith + PostgreSQL + Docker দিয়ে শুরু।</strong></p>
+          <ul>
+            <li>৪ জনের টিম ১০টা সার্ভিস, Kafka cluster, Kubernetes চালাতে গেলে ফিচার বানানোর সময়ই পাবে না।</li>
+            <li>স্টার্টআপের সবচেয়ে বড় ঝুঁকি স্কেল না — ঝুঁকি হলো কেউ প্রোডাক্ট ব্যবহারই করবে না। দ্রুত শিখতে আর বদলাতে Monolith সেরা।</li>
+            <li>শুরুতে ডোমেইনের সীমানা ভুল আন্দাজ করা খুব স্বাভাবিক। Monolith-এ সীমানা বদলানো = কোড refactor; Microservice-এ = API, ডাটা মাইগ্রেশন, একাধিক টিমের সমন্বয়।</li>
+            <li>কোডটা module অনুযায়ী পরিষ্কার ভাগ করে রাখুন (order, restaurant, rider), যাতে পরে দরকার হলে আলাদা করা সহজ হয়।</li>
+            <li>রাইডারের লাইভ লোকেশন? শুরুতে WebSocket + Redis যথেষ্ট।</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="qa"><summary>কেস ২: ইউজার রেজিস্ট্রেশন করলে welcome ইমেইল যায়, কিন্তু রেজিস্ট্রেশন পেজ ৫ সেকেন্ড লোড হয়। কী করবেন? Kafka লাগবে?</summary>
+        <div class="ans">
+          <p><strong>Kafka লাগবে না। একটা সাধারণ Queue + Worker যথেষ্ট।</strong></p>
+          <ul>
+            <li>এখানে একটাই কাজ (ইমেইল পাঠানো), একজনই করবে — এটা task, broadcast event না।</li>
+            <li>রেজিস্ট্রেশন API শুধু ইউজার সেভ করে job queue-তে দেবে, সাথে সাথে উত্তর দেবে।</li>
+            <li>Worker ইমেইল পাঠাবে, fail হলে retry with backoff।</li>
+            <li>যদি ইতিমধ্যে Redis থাকে → BullMQ/Sidekiq/Celery। AWS-এ থাকলে → SQS।</li>
+            <li>Idempotency: <code class="inline">welcomeEmailSentAt</code> ফিল্ড চেক করুন, যাতে retry-তে দুইবার ইমেইল না যায়।</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="qa"><summary>কেস ৩: একটা ব্যাংকের মোবাইল অ্যাপে "টাকা পাঠান" ফিচার। আপনি কি transfer-টা Queue-তে দিয়ে "পরে প্রসেস হবে" বলবেন?</summary>
+        <div class="ans">
+          <p><strong>মূল ব্যালেন্স পরিবর্তন synchronous ও ACID transaction-এ হওয়া উচিত — Relational DB-তে।</strong></p>
+          <ul>
+            <li>ইউজারকে সঠিক উত্তর দিতে হবে: সফল নাকি ব্যর্থ (যেমন অপর্যাপ্ত ব্যালেন্স)। "হয়তো হবে" বলা যাবে না।</li>
+            <li>একই transaction-এ: প্রেরকের ব্যালেন্স কমানো + প্রাপকের বাড়ানো + লেজার এন্ট্রি। হয় সব, নয় কিছুই না।</li>
+            <li><strong>Idempotency key</strong> বাধ্যতামূলক — নেটওয়ার্ক ঝামেলায় অ্যাপ দুইবার রিকোয়েস্ট পাঠালেও যেন দুইবার টাকা না কাটে।</li>
+            <li><em>পরবর্তী</em> কাজগুলো async হতে পারে: SMS নোটিফিকেশন (Worker), fraud analysis আর রিপোর্টিং (Kafka event)।</li>
+            <li>অন্য ব্যাংকে transfer (যেখানে বাইরের সিস্টেম জড়িত) — সেখানে অবস্থা "pending" রেখে Saga / state machine ব্যবহার করা হয়।</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="qa"><summary>কেস ৪: একটা রাইড-শেয়ারিং অ্যাপে ৫০,০০০ ড্রাইভার প্রতি ৩ সেকেন্ডে লোকেশন পাঠায়। এই ডাটা ম্যাচিং, ভাড়া হিসাব, অ্যানালিটিক্স, আর fraud detection — সবার দরকার। ডিজাইন করুন।</summary>
+        <div class="ans">
+          <p><strong>এটা Kafka-র আদর্শ কেস।</strong></p>
+          <ul>
+            <li>৫০,০০০ ÷ ৩ ≈ সেকেন্ডে ~১৭,০০০ event — একটানা, বিশাল স্রোত।</li>
+            <li>একই ডাটা ৪+ আলাদা consumer-এর দরকার → fan-out, প্রতিটা আলাদা consumer group।</li>
+            <li>Partition key = <code class="inline">driverId</code>, যাতে একজন ড্রাইভারের লোকেশন ক্রমানুসারে থাকে।</li>
+            <li>ম্যাচিং সার্ভিস শুধু সর্বশেষ লোকেশন চায় → Kafka থেকে পড়ে <strong>Redis (GEO commands)</strong>-এ রাখে, "আমার ২ কিমির মধ্যে ড্রাইভার" দ্রুত খোঁজার জন্য।</li>
+            <li>অ্যানালিটিক্স পুরো ইতিহাস চায় → time-series DB বা data lake-এ লেখে।</li>
+            <li>Fraud সার্ভিস ধীর হলেও ম্যাচিং আটকায় না — এটাই decoupling-এর সুবিধা।</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="qa"><summary>কেস ৫: একটা কোম্পানি Monolith ভেঙে ১২টা Microservice বানিয়েছে। কিন্তু এখন যেকোনো ফিচার রিলিজে ৫-৬টা সার্ভিস একসাথে ডিপ্লয় করতে হয়, আর একটা ডাউন হলে সব ডাউন। কী ভুল হয়েছে?</summary>
+        <div class="ans">
+          <p><strong>এটা ক্লাসিক Distributed Monolith।</strong></p>
+          <ul>
+            <li>সীমানা টানা হয়েছে প্রযুক্তিগত স্তর (UI service, DB service) বা ভুল ডোমেইন ধরে, ব্যবসায়িক সক্ষমতা ধরে না।</li>
+            <li>সম্ভবত সার্ভিসগুলো একই ডাটাবেস শেয়ার করে — টেবিল বদলালে সবাই ভাঙে।</li>
+            <li>লম্বা synchronous call chain (A → B → C → D) — একটা ডাউন হলে পুরো চেইন fail।</li>
+            <li><strong>সমাধান:</strong> Domain-Driven Design দিয়ে সীমানা আবার ভাবুন; ঘন ঘন একসাথে বদলায় এমন সার্ভিস একত্র করুন; প্রতিটার নিজের ডাটা; যেখানে সম্ভব sync call-এর বদলে async event; timeout + circuit breaker।</li>
+            <li>কখনো কখনো সৎ উত্তর হলো: কিছু সার্ভিস আবার জোড়া লাগানো।</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="qa"><summary>কেস ৬: আপনার ই-কমার্স সাইটে প্রোডাক্টের দাম MongoDB-তে বদলানো হয়, কিন্তু সার্চ রেজাল্টে মাঝে মাঝে পুরনো দাম দেখায় — কখনো কখনো দিনের পর দিন। কারণ কী, সমাধান কী?</summary>
+        <div class="ans">
+          <p><strong>সম্ভবত Dual Write সমস্যা।</strong></p>
+          <ul>
+            <li>কোড MongoDB-তে লেখার পর Elasticsearch-এ লেখে। মাঝে ক্র্যাশ/timeout হলে দ্বিতীয়টা কখনো হয় না, আর কেউ টেরও পায় না।</li>
+            <li><strong>সমাধান ১ — CDC:</strong> MongoDB-র change stream (বা Debezium) থেকে পরিবর্তন Kafka-তে, সেখান থেকে একটা indexer consumer Elasticsearch আপডেট করে। কিছু fail হলে offset থেকে আবার চেষ্টা।</li>
+            <li><strong>সমাধান ২ — Outbox:</strong> মূল ডাটার সাথে একই transaction-এ একটা event রেকর্ড লেখা, পরে আলাদা প্রসেস সেটা পাঠায়।</li>
+            <li>নিরাপত্তা জাল: রাতে একটা reconciliation job যা দুই জায়গার ডাটা মিলিয়ে দেখে।</li>
+            <li>আর চেকআউটে দাম সবসময় Source of Truth থেকে নিন।</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="qa"><summary>কেস ৭: একটা স্কুলের রেজাল্ট পাবলিশিং ওয়েবসাইট। বছরে একদিন রেজাল্টের দিন ১০ লাখ ছাত্র একসাথে ঢোকে, বাকি দিন প্রায় কেউ না। কী করবেন?</summary>
+        <div class="ans">
+          <p><strong>এটা read-heavy, predictable spike — Kafka বা Microservice-এর কেস না।</strong></p>
+          <ul>
+            <li>রেজাল্ট একবার পাবলিশ হলে আর বদলায় না → আগে থেকে প্রতিটা রেজাল্ট cache-এ (Redis) বা static ফাইল হিসেবে CDN-এ রেখে দিন।</li>
+            <li>Docker + auto-scaling দিয়ে সেদিনের জন্য সার্ভার সংখ্যা বাড়ান, পরের দিন কমান।</li>
+            <li>Database-এ read replica; লেখার কোনো চাপ নেই।</li>
+            <li>Rate limiting আর waiting room — যাতে হঠাৎ ভিড়ে সিস্টেম না ভাঙে।</li>
+            <li>আগে load test করুন!</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+
+    <!-- ================= 10. MISTAKES ================= -->
+    <section class="chapter" id="mistakes">
+      <div class="ch-num">অধ্যায় ১০</div>
+      <h2>সাধারণ ভুলগুলো (এবং কীভাবে এড়াবেন)</h2>
+      <div class="table-wrap"><table>
+        <tr><th>ভুল</th><th>কেন সমস্যা</th><th>কী করবেন</th></tr>
+        <tr><td><strong>Résumé-Driven Development</strong> — CV-তে লেখার জন্য Kafka/K8s বসানো</td><td>খরচ আর জটিলতা বাড়ে, ব্যবসার লাভ নেই</td><td>প্রতিটা টুলের জন্য লিখে রাখুন: "কোন সমস্যা সমাধান করছে?"</td></tr>
+        <tr><td>Microservice-গুলো একই ডাটাবেস শেয়ার করে</td><td>এক টিমের schema পরিবর্তনে অন্য টিম ভাঙে</td><td>Database per Service; ডাটা লাগলে API বা event</td></tr>
+        <tr><td>Consumer/Worker idempotent না</td><td>দুইবার টাকা কাটা, দুইটা ইমেইল, ভুল স্টক</td><td>eventId / idempotency key দিয়ে duplicate বাদ দিন</td></tr>
+        <tr><td>Retry আছে কিন্তু DLQ নেই</td><td>খারাপ মেসেজ চিরকাল retry হয়, বা হারিয়ে যায়</td><td>সর্বোচ্চ চেষ্টার সংখ্যা + DLQ + alert</td></tr>
+        <tr><td>Dual write দিয়ে দুই DB সিঙ্ক</td><td>নীরবে ডাটা অমিল</td><td>Outbox / CDC</td></tr>
+        <tr><td>Container-এর ভেতরে ডাটা রাখা</td><td>Container রিস্টার্টে ডাটা উধাও</td><td>Volume বা managed DB</td></tr>
+        <tr><td>Monitoring ছাড়া Microservice</td><td>কোথায় সমস্যা কেউ জানে না</td><td>শুরু থেকে centralized logging, metrics, tracing (OpenTelemetry)</td></tr>
+        <tr><td>সব কিছু async করা</td><td>ইউজার বোঝে না কাজ হলো কিনা; ডিবাগ কঠিন</td><td>যেখানে ইউজার এখনই উত্তর চায় সেখানে sync রাখুন</td></tr>
+        <tr><td>Image-এ পাসওয়ার্ড/secret রাখা</td><td>Image যে পাবে সে-ই secret পাবে</td><td>Environment variable / secret manager</td></tr>
+      </table></div>
+
+      <div class="story">
+        <p>আজ হাটবাজার দেশের বড় অনলাইন বাজারগুলোর একটা। এক তরুণ ইঞ্জিনিয়ার রহিমকে জিজ্ঞেস করলো, "ভাই, শুরু থেকেই যদি Kafka আর Microservice দিয়ে বানাতেন, তাহলে তো এত ঝামেলা হতো না?"</p>
+        <p>রহিম হেসে বললো, "শুরুতে ওসব বানাতে গেলে আমরা ৬ মাস শুধু ইনফ্রাস্ট্রাকচার বানাতাম, আর মামার দোকান ততদিনে বন্ধ হয়ে যেতো। প্রতিটা টুল এসেছে যখন একটা নির্দিষ্ট ব্যথা এসেছে। <strong>সমস্যা আগে, টুল পরে।</strong> এটাই আসল System Design।"</p>
+      </div>
+    </section>
+
+    <!-- ================= 11. GLOSSARY ================= -->
+    <section class="chapter" id="glossary">
+      <div class="ch-num">অধ্যায় ১১</div>
+      <h2>শব্দকোষ</h2>
+      <div class="gloss">
+        <div><b>Monolith</b>পুরো অ্যাপ এক কোডবেসে, এক ডিপ্লয়ে।</div>
+        <div><b>Microservice</b>ব্যবসায়িক ডোমেইন ধরে ছোট, স্বাধীনভাবে ডিপ্লয়যোগ্য সার্ভিস।</div>
+        <div><b>Container</b>অ্যাপ + নির্ভরতা একসাথে প্যাক করা, হালকা ও পোর্টেবল।</div>
+        <div><b>Image</b>Container বানানোর অপরিবর্তনীয় টেমপ্লেট।</div>
+        <div><b>Volume</b>Container-এর বাইরে স্থায়ী ডাটা সংরক্ষণ।</div>
+        <div><b>Queue</b>কাজের তালিকা; একটা মেসেজ সাধারণত একজন worker নেয়।</div>
+        <div><b>Worker</b>পেছনে (background) queue থেকে কাজ নিয়ে করে এমন প্রসেস।</div>
+        <div><b>Idempotent</b>একই অপারেশন বারবার করলেও ফল একবারের মতোই।</div>
+        <div><b>Dead Letter Queue</b>বারবার fail হওয়া মেসেজের আলাদা জায়গা।</div>
+        <div><b>Event</b>অতীতে ঘটে যাওয়া কোনো ঘটনার অপরিবর্তনীয় রেকর্ড।</div>
+        <div><b>Topic / Partition</b>Kafka-তে event-এর বিভাগ / সমান্তরাল পড়ার জন্য ভাগ।</div>
+        <div><b>Consumer Group</b>একসাথে একটা topic পড়ে এমন consumer-দের দল।</div>
+        <div><b>Offset</b>কোন event পর্যন্ত পড়া হয়েছে তার বুকমার্ক।</div>
+        <div><b>ACID</b>Atomicity, Consistency, Isolation, Durability — নির্ভরযোগ্য transaction।</div>
+        <div><b>Eventual Consistency</b>ডাটা সাথে সাথে না, কিছুক্ষণ পরে সব জায়গায় মিলবে।</div>
+        <div><b>Polyglot Persistence</b>ডাটার ধরন অনুযায়ী ভিন্ন ভিন্ন ডাটাবেস।</div>
+        <div><b>Saga</b>একাধিক সার্ভিস জুড়ে কাজ, fail হলে ক্ষতিপূরণমূলক ধাপ।</div>
+        <div><b>Outbox Pattern</b>মূল ডাটার সাথে একই transaction-এ event লেখা, পরে পাঠানো।</div>
+        <div><b>CDC</b>Change Data Capture — DB-র পরিবর্তন স্ট্রিম হিসেবে ধরা।</div>
+        <div><b>API Gateway</b>সব ক্লায়েন্ট রিকোয়েস্টের একক প্রবেশদ্বার।</div>
+        <div><b>Circuit Breaker</b>বারবার fail হওয়া সার্ভিসে কিছুক্ষণ call বন্ধ রাখা।</div>
+        <div><b>Distributed Monolith</b>নামে Microservice, কাজে জড়ানো Monolith — এড়িয়ে চলুন।</div>
+      </div>
+
+      <h3>পরের ধাপে কী পড়বেন</h3>
+      <ul>
+        <li><em>Designing Data-Intensive Applications</em> — Martin Kleppmann (ডাটাবেস, Kafka, consistency-র বাইবেল)</li>
+        <li><em>Building Microservices</em> — Sam Newman</li>
+        <li><a href="https://docs.docker.com/get-started/" target="_blank" rel="noopener">Docker Get Started</a> · <a href="https://kafka.apache.org/documentation/" target="_blank" rel="noopener">Apache Kafka Docs</a> · <a href="https://microservices.io/patterns/" target="_blank" rel="noopener">microservices.io patterns</a></li>
+      </ul>
+    </section>
+
+    <footer>
+      <p>এই রিসোর্সটা বিনামূল্যে শেখার জন্য। ভুল পেলে বা নতুন কেস যোগ করতে চাইলে GitHub-এ Issue/PR দিন। 🇧🇩</p>
+      <p>"সমস্যা আগে, টুল পরে।"</p>
+    </footer>
+  </main>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
